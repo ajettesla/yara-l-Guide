@@ -1352,6 +1352,46 @@ Compare S19 with R17. The rule names the event `$e` and uses the same extraction
 | What is the average of my custom five-minute counts? | Group into blocks in a `stage`, then apply `avg` to those counts | One number per user across the rows the stage returned, S22 | [Multi-stage queries](https://docs.cloud.google.com/chronicle/docs/investigation/multi-stage-yaral) |
 | What is the highest number of countries per day? | `metric:num_unique_filter_values` with one country field set to `*` | A maximum of daily distinct counts | [Metrics functions](https://docs.cloud.google.com/chronicle/docs/detection/metrics-functions) |
 
+---
+
+### Can I use `metrics.*` with any UDM field?
+
+**No.** This is the most common mistake with `metrics.*`.
+
+| What you might try | Does it work? | What to use instead |
+|---|---|---|
+| `metrics.count($e.target.user.userid)` | ❌ No — there is no `metrics.count` | `count($e.metadata.id)` or `count_distinct($e.metadata.id)` in `outcome` |
+| `metrics.sum($e.network.sent_bytes)` | ❌ No — `metrics.*` does not take raw UDM expressions | `sum($e.network.sent_bytes)` in `outcome` |
+| `metrics.auth_attempts_fail(target.user.userid:$user)` | ✅ Yes — the metric name is fixed; the UDM field is the **dimension** (lookup key) | Use as shown |
+
+**The rule:**
+
+- The **metric name** (`auth_attempts_fail`, `network_bytes_outbound`, `dns_queries_total`, etc.) is fixed by Google. You pick from the ~22 supported functions. Each one is already defined as a specific UDM event type and action (for example, `auth_attempts_fail` means `USER_LOGIN` events where no action was `ALLOW`).
+- The **UDM field** (`target.user.userid:$user`, `principal.asset.ip:$ip`) goes in the **dimension** position — it tells Google *which historical bucket to look up*, not what to count.
+
+If you need to count, sum, or average a custom UDM field or expression that is not one of the supported `metrics.*` names, do not use `metrics.*`. Use a regular grouped Search with `count()`, `count_distinct()`, `sum()`, `avg()` in `outcome`, or `window.*` functions in a rule.
+
+### What works vs what does not — side by side
+
+```fragment
+# ❌ DOES NOT WORK — metrics.* does not accept raw UDM field expressions
+$bad = metrics.sum($e.network.sent_bytes)
+$bad = metrics.count($e.target.user.userid)
+
+# ✅ WORKS — fixed metric name + UDM field as dimension (lookup key)
+$good = max(metrics.auth_attempts_fail(
+  period:1d, window:30d, metric:event_count_sum, agg:max,
+  target.user.userid:$user
+))
+
+# ✅ WORKS for custom UDM math — use regular outcome aggregation, not metrics.*
+outcome:
+  $total_bytes = sum($e.network.sent_bytes)
+  $login_count = count_distinct($e.metadata.id)
+```
+
+---
+
 ### Read one call from the inside out
 
 ```fragment
