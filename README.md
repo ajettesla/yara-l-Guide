@@ -7,7 +7,7 @@ A comprehensive, practical guide for writing YARA-L 2.0 detection rules in Googl
 
 ## Overview
 
-This guide contains **33 chapters** covering the complete YARA-L 2.0 language, with:
+This guide contains **34 chapters** covering the complete YARA-L 2.0 language, with:
 - **19 rule drafts** (R01–R19) — progressive examples from single-event to multi-stage detections
 - **22 searches** (S01–S22) — investigative queries for discovery and debugging
 - **20 practice questions** — hands-on exercises with answer key
@@ -56,6 +56,7 @@ Chapter types: **Concept** = ideas/decisions · **Procedure** = steps to write �
 | | 31 | Parsers and UDM mapping — one raw log line to UDM field mapping | Procedure |
 | | 32 | Entity context — reference lists, data tables, risk scoring | Procedure |
 | | 33 | AI-assisted authoring — drafting rules with AI, validation checklist | Reference |
+| | 34 | Cross-Platform Detection Scenarios — 10 patterns in YARA-L, CQL, and SPL | Reference |
 
 ## Quick Start
 

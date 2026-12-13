@@ -1,7 +1,7 @@
 # YARA-L 2.0 from scratch
 
 **Google SecOps rule writing for YARA-L 2.0**  
-33 chapters · 19 rule drafts · 22 searches · 20 practice questions  
+34 chapters · 19 rule drafts · 22 searches · 20 practice questions  
 **Version:** 1.2 · **Review date:** 13 December 2026 · **Target:** Google SecOps (Chronicle) YARA-L 2.0
 
 ---
@@ -4640,9 +4640,144 @@ Requirements:
 
 ---
 
+## Chapter 34 — Cross-Platform Detection Scenarios
+
+**Part:** VII — Reference and Practice  
+**Type:** Reference
+
+**Why this exists:** The same detection logic can be written in YARA-L, CQL, and SPL. This chapter shows all ten detection patterns side-by-side so you can translate between platforms and understand which tool is best for each scenario.
+
+**What it is:** Ten detection scenarios (allowlist/denylist, IOC matching, time-series charts, threshold/burst, sequence/correlation, baseline/anomaly, geolocation, process lineage, lateral movement, data exfiltration) written in all three query languages against the same sample events.
+
+**How to use it:** Read the scenario, understand the question, then see how each platform expresses it. Use this as a reference when translating detections between platforms.
+
+**What can go wrong:** Each platform has different syntax, function names, and limitations. A direct line-by-line translation may not work — you must adapt to each platform's capabilities and limitations.
+
+---
+
+### Pattern 1 — Allowlist / Denylist Filtering
+
+**Question:** Block known-bad IPs and allow known-good service accounts.
+
+| Platform | Query |
+|----------|-------|
+| **YARA-L** | `re.capture(...)` + `not($ip in %denylist)` |
+| **CQL** | `match(file="denylist.csv", column="ip", field=src_ip, strict=false)` + `not(field=*)` for allowlist |
+| **SPL** | `| lookup denylist.csv ip AS src_ip OUTPUT threat_type \| where isnull(threat_type)` |
+
+---
+
+### Pattern 2 — IOC Matching (Threat Intelligence)
+
+**Question:** Match event fields against threat-intel indicators (IPs, domains, file hashes).
+
+| Platform | Query |
+|----------|-------|
+| **YARA-L** | `$e.target.ip in %threat_intel_ips` |
+| **CQL** | `match(file="ioc_feed.csv", column="indicator", field=RemoteAddressIP4, include=["threat_type"], strict=false)` |
+| **SPL** | `| lookup ioc_feed.csv indicator AS dest_ip OUTPUT threat_type \| where isnull(threat_type) == false` |
+
+---
+
+### Pattern 3 — Time Series Graphs & Charts
+
+**Question:** Plot event counts over time buckets.
+
+| Platform | Query |
+|----------|-------|
+| **YARA-L** | `match: $user by 5m` + `outcome: $failures = count_distinct(metadata.id)` |
+| **CQL** | `timeChart(span=5m, function=count(), series=User, timezone=UTC)` |
+| **SPL** | `bin _time span=5m \| stats count() AS failures BY _time, user` |
+
+---
+
+### Pattern 4 — Threshold / Burst Detection
+
+**Question:** Fire when N events occur within a time window, grouped by a key.
+
+| Platform | Query |
+|----------|-------|
+| **YARA-L** | `match: $user over 10m` + `condition: #fail >= 5` |
+| **CQL** | `groupBy([User], function=[count(as=failures)], limit=10000) \| failures >= 5` |
+| **SPL** | `stats count() AS failures BY user \| where failures >= 5` |
+
+---
+
+### Pattern 5 — Sequence / Correlation (A → B)
+
+**Question:** Detect event A followed by event B within a time window, linked by a shared key.
+
+| Platform | Query |
+|----------|-------|
+| **YARA-L** | Separate event roles (`$write`, `$grant`) + `match: $bucket_path over 30m after $write` |
+| **CQL** | `defineTable()` + `match(table=...)` with timestamp comparison |
+| **SPL** | `transaction bucket_path maxspan=30m startswith="..." endswith="..."` |
+
+---
+
+### Pattern 6 — Baseline / Anomaly Detection
+
+**Question:** Compare current activity to historical baseline.
+
+| Platform | Query |
+|----------|-------|
+| **YARA-L** | `metrics.*` functions (e.g., `metrics.auth_attempts_success`) in Search |
+| **CQL** | `timeChart()` + `streamstats` + `eventstats` |
+| **SPL** | `eventstats avg(hourly_count) AS baseline_avg BY user \| where hourly_count > (baseline_avg * 2)` |
+
+---
+
+### Pattern 7 — Geolocation & IP Intelligence
+
+**Question:** Flag connections from unexpected countries or networks.
+
+| Platform | Query |
+|----------|-------|
+| **YARA-L** | `net.ip_in_range_cidr($e.principal.ip, "10.0.0.0/8")` + reference list |
+| **CQL** | `ipLocation(RemoteAddressIP4)` + `not(cidr(...))` |
+| **SPL** | `lookup geo_ips.csv ip AS dest_ip OUTPUT country, asn` + `cidrmatch()` |
+
+---
+
+### Pattern 8 — Process Lineage (Parent-Child)
+
+**Question:** Trace a process tree: parent launched child.
+
+| Platform | Query |
+|----------|-------|
+| **YARA-L** | Separate event roles (`$parent`, `$child`) linked by PID over time window |
+| **CQL** | `selfJoinFilter(field=ProcessId, where=[...])` |
+| **SPL** | `autoregress process_name AS parent_name \| where parent_pid = ProcessId` |
+
+---
+
+### Pattern 9 — Lateral Movement
+
+**Question:** Detect account authenticating to unusual host.
+
+| Platform | Query |
+|----------|-------|
+| **YARA-L** | `not($host in %user_baseline_hosts[$user])` per-user reference list |
+| **CQL** | `defineTable(name="user_host_baseline", ...)` + `match()` |
+| **SPL** | `stats values(dest) AS hosts BY user` + `lookup user_host_baseline.csv` |
+
+---
+
+### Pattern 10 — Data Exfiltration
+
+**Question:** Detect large outbound data transfers.
+
+| Platform | Query |
+|----------|-------|
+| **YARA-L** | `outcome: $outbound_bytes = sum($e.network.sent_bytes)` + threshold condition |
+| **CQL** | `timeChart(span=1h, function=sum(BytesOut), series=User) \| sum > (baseline_avg * 5)` |
+| **SPL** | `stats sum(bytes_out) AS total_out BY user \| where total_out > 10000000` |
+
+---
+
 ## File Inventory
 
 | File | Purpose |
 |------|---------|
 | `README.md` | Overview, contents by Part + Type, prerequisites, related resources, sister repos |
-| `YARA-L.md` | Complete 33-chapter YARA-L 2.0 guide including detection patterns, MITRE ATT&CK mapping, glossary, and reference tables |
+| `YARA-L.md` | Complete 34-chapter YARA-L 2.0 guide including detection patterns, MITRE ATT&CK mapping, glossary, cross-platform scenarios, and reference tables |
