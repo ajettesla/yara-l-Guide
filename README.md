@@ -1,6 +1,6 @@
 # YARA-L 2.0 Guide — Google SecOps Detection Rules
 
-A comprehensive, practical guide for writing YARA-L 2.0 detection rules in Google SecOps, designed for analysts transitioning from CrowdStrike CQL.
+A comprehensive, practical guide for writing YARA-L 2.0 detection rules in Google SecOps.
 
 ## Overview
 
@@ -35,7 +35,7 @@ This guide contains **26 chapters** covering the complete YARA-L 2.0 language, w
 | 20 | Searches, charts, and multiple stages |
 | 21 | Use history or earlier detections |
 | 22 | Debug, test, and release |
-| 23 | CQL to YARA-L reference — side-by-side translation |
+| 23 | YARA-L reference — common patterns and translations |
 | 24 | Practice and answer key |
 | 25 | Function index |
 | 26 | Sources and verification notes |
@@ -52,13 +52,11 @@ cat YARA-L.md
 ## Prerequisites
 
 - Access to **Google SecOps** (formerly Chronicle)
-- Basic familiarity with **CrowdStrike CQL** (referenced throughout)
 - Understanding of **UDM** (Unified Data Model) field structure
 
 ## Related Resources
 
 - [Google SecOps YARA-L Documentation](https://docs.cloud.google.com/chronicle/docs/yara-l/getting-started)
-- [CQL Reference Guide](../cql-repo/CQL.md) — companion guide referenced in this document
 - [UDM Field List](https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list)
 - [YARA-L 2.0 Examples](https://docs.cloud.google.com/chronicle/docs/yara-l/yara-l-2-0-examples)
 

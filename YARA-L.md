@@ -1,6 +1,6 @@
 # YARA-L 2.0 from scratch
 
-**Google SecOps rule writing for CrowdStrike CQL users**  
+**Google SecOps rule writing for YARA-L 2.0**  
 26 chapters · 19 rule drafts · 22 searches · 20 practice questions  
 **Version:** 1.0 · **Review date:** 12 December 2026 · **Target:** Google SecOps (Chronicle) YARA-L 2.0
 
@@ -20,7 +20,7 @@
 | **Reference Lists & Tables** | [Reference list syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/reference-list-syntax) · [Data tables](https://docs.cloud.google.com/chronicle/docs/investigation/data-tables) |
 | **Best Practices** | [Rule best practices](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-best-practices) · [Known issues](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-issues) |
 | **Cloud Examples** | [GCP CloudAudit](https://docs.cloud.google.com/chronicle/docs/ingestion/default-parsers/gcp-cloudaudit) · [Cloud Storage audit](https://docs.cloud.google.com/storage/docs/audit-logging) |
-| **CQL Reference** | [CQL Guide (chapters 1–9)](https://github.com/ajettesla/CQL/blob/master/CQL.md) · [CQL functions](https://library.humio.com/crowdstrike-query-language/) |
+| **Reference** | [Get started with YARA-L](https://docs.cloud.google.com/chronicle/docs/yara-l/getting-started) · [YARA-L functions](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
 
 ---
 
@@ -48,7 +48,7 @@
 - [20 · Searches, charts and multiple stages](#c20)
 - [21 · Use history or earlier detections](#c21)
 - [22 · Debug, test and release](#c22)
-- [23 · CQL to YARA-L reference](#c23)
+- [23 · YARA-L reference — common patterns](#c23)
 - [24 · Practice and answer key](#c24)
 - [25 · Function index](#c25)
 - [26 · Sources and verification notes](#c26)
@@ -58,7 +58,7 @@
 ## 01 · Start with a question
 
 **Google SecOps · YARA-L 2.0 · 12 December 2026**  
-A practical companion to [your CrowdStrike CQL guide](https://github.com/ajettesla/CQL/blob/master/CQL.md). Work from the records to a rule, then try to make the rule fail.
+Work from the records to a rule, then try to make the rule fail.
 
 > **Reference:** [Single and multiple event rules in YARA-L](https://docs.cloud.google.com/chronicle/docs/yara-l/yara-l-2-0-examples) — shows complete rule structure with all sections.
 
@@ -73,7 +73,7 @@ A user fails to log in five times and then succeeds. Should that create an alert
 | How do I count attempts versus distinct users? | [14](#c14) | Change the grouping key and watch a threshold stop working |
 | How do I join, order or detect missing steps? | [15](#c15) through [19](#c19) | Swap two Cloud Storage times and then change one bucket name |
 | Why does my rule show no results? | [22](#c22) | Inspect the values on both sides of a join |
-| Where is the CQL comparison, practice and lookup? | [23](#c23) through [26](#c26) | Try the exercises before checking the answers |
+| Where are the practice exercises and reference tables? | [23](#c23) through [26](#c26) | Try the exercises before checking the answers |
 
 ### Where each section runs
 
@@ -92,12 +92,12 @@ Read down this table in writing order. Skip the sections that do not apply. Sear
 | `limit` | Omit | Optional | How many rows do I want? | [Statistics](https://docs.cloud.google.com/chronicle/docs/investigation/statistics-aggregations-in-udm-search) |
 | `select` or `unselect` | Omit | Optional, choose one | Which columns should appear? | [Select/unselect](https://docs.cloud.google.com/chronicle/docs/investigation/select-unselect) |
 
-A common CQL translation error is to carry the last three lines of a reporting query into a detection. If an analyst wants the ten busiest users, sort and limit in Search. If they want a detection for every user with ten failures, test the count in the rule.
+A common mistake is to carry the last three lines of a reporting query into a detection. If an analyst wants the ten busiest users, sort and limit in Search. If they want a detection for every user with ten failures, test the count in the rule.
 
 ### A short vocabulary for the first pass
 
 - **YARA-L 2.0** [the language Google SecOps uses to search security events and write detection rules]. Use it with logs and detections. Classic file-scanning YARA examples have different sections and inputs. → [Get started](https://docs.cloud.google.com/chronicle/docs/yara-l/getting-started)
-- **CQL** [CrowdStrike Query Language] often passes results from one command to the next with `|`. In YARA-L, write the tests and calculations in named sections. → [CQL reference](https://github.com/ajettesla/CQL/blob/master/CQL.md)
+- **Named sections** [the parts of a rule such as `meta`, `events`, `match`, `outcome`, `condition` and `options`]. Write each test and calculation in its own named section. → [Meta syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/meta-syntax)
 - **Metadata** [facts about a record, such as its source and time]. The `meta` section describes the rule itself. The `metadata` fields describe the incoming event. → [UDM field list](https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list)
 - **Correlation** [connecting events that may be related] needs evidence of identity and time. A **key** [the value you compare to connect or group records] can be a user, session, resource or combination of values. → [Windowing logic](https://docs.cloud.google.com/chronicle/docs/yara-l/windowing-logic)
 - **String** [text], **integer** [a whole number], **float** [a number that can include a fraction] and **boolean** [true or false] describe different value types. Type matters when comparing fields. → [Expressions](https://docs.cloud.google.com/chronicle/docs/yara-l/expressions)
@@ -115,13 +115,13 @@ A **detection** [a recorded rule match] can exist without an **alert** [a match 
 
 ### Read an example like an engineer
 
-- **S01, S02…** are complete Search queries. **R01, R02…** are complete rule drafts. Blocks marked **fragment** belong inside another query. CQL blocks belong in LogScale.
+- **S01, S02…** are complete Search queries. **R01, R02…** are complete rule drafts. Blocks marked **fragment** belong inside another query.
 - The examples use invented records. The thresholds [counts or values that trigger a match] are starting points for practice. Replace product names, fields and values with ones you have observed.
 - The offline exercises check expected relationships between events. Google SecOps has not compiled [checked against its language rules] or run these examples here. No alerts have been turned on. Verify every draft in your own environment before enabling it. → [Run rule against historical data](https://docs.cloud.google.com/chronicle/docs/detection/run-rule-historical-data)
 - Where documentation differs by product area or release, this guide names the difference. Use the linked product documentation and your editor for the final check. → [YARA-L 2.0 known issues](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-issues)
 
 **Read further**  
-[Get started with YARA-L](https://docs.cloud.google.com/chronicle/docs/yara-l/getting-started) · [Single and multiple event rules in YARA-L](https://docs.cloud.google.com/chronicle/docs/yara-l/yara-l-2-0-examples) · [Edit rules in the Rules Editor](https://docs.cloud.google.com/chronicle/docs/detection/manage-all-rules) · [Apply a rule to live data](https://docs.cloud.google.com/chronicle/docs/detection/run-rule-live-data) · [Your CQL reference, chapters 1–9](https://github.com/ajettesla/CQL/blob/master/CQL.md) · [Control columns with select and unselect keywords](https://docs.cloud.google.com/chronicle/docs/investigation/select-unselect) · [Remove duplicate results](https://docs.cloud.google.com/chronicle/docs/investigation/deduplication-yaral) · [Analyze search data with statistics](https://docs.cloud.google.com/chronicle/docs/investigation/statistics-aggregations-in-udm-search)
+[Get started with YARA-L](https://docs.cloud.google.com/chronicle/docs/yara-l/getting-started) · [Single and multiple event rules in YARA-L](https://docs.cloud.google.com/chronicle/docs/yara-l/yara-l-2-0-examples) · [Edit rules in the Rules Editor](https://docs.cloud.google.com/chronicle/docs/detection/manage-all-rules) · [Apply a rule to live data](https://docs.cloud.google.com/chronicle/docs/detection/run-rule-live-data) · [Control columns with select and unselect keywords](https://docs.cloud.google.com/chronicle/docs/investigation/select-unselect) · [Remove duplicate results](https://docs.cloud.google.com/chronicle/docs/investigation/deduplication-yaral) · [Analyze search data with statistics](https://docs.cloud.google.com/chronicle/docs/investigation/statistics-aggregations-in-udm-search)
 
 <a id="c02"></a>
 
@@ -655,7 +655,7 @@ Ordinary match placeholders exclude zero values by default. These include empty 
 
 ### Choose the clock
 
-**For a CQL chart with `span=5m`, start with `by 5m` in Search.** For a rule asking whether related events occur within a period, choose a window based on whether a particular event should set its start or end.
+**For a chart with `span=5m`, start with `by 5m` in Search.** For a rule asking whether related events occur within a period, choose a window based on whether a particular event should set its start or end.
 
 | Question | Match clause | What it does | Reference |
 |---|---|---|---|
@@ -667,23 +667,9 @@ Ordinary match placeholders exclude zero values by default. These include empty 
 
 Google documents `by` for statistical Search and Dashboards. Its rule window guide also shows `by` in Rules as a preview [a feature that can vary by region or account]. Test availability before relying on it in a rule. Use `before` and `after` in the Rules Editor for these examples. The dedicated window guide marks them as Rules-only for ordinary queries. Some example pages show different behavior.
 
-### S03 · Rebuild a CQL chart
+### S03 · Failures per user per five minutes
 
-Assume the CQL source already has one `User` per event with the same meaning as `target.user.userid`, and that it records these results in `action`. Replace both field names when necessary.
-
-```cql
-action="FAIL" User=*
-| bucket(span=5m, field=User, function=count(), timezone=UTC)
-```
-
-For a CQL line chart, the grouping argument changes.
-
-```cql
-action="FAIL" User=*
-| timeChart(span=5m, series=User, function=count(), timezone=UTC)
-```
-
-The `bucket()` parameter table names `field` for grouping. `by` in the YARA-L example below introduces the time interval. Avoid transferring the `by=[host]` spelling in CQL guide section 3.4.6 to LogScale without checking the function signature.
+Each event records one user in `target.user.userid` and one action in `security_result.action`. Use the same field names in your own environment.
 
 ```search
 metadata.event_type = "USER_LOGIN"
@@ -703,7 +689,7 @@ order:
 
 Choose a line chart. Use the time bucket as the horizontal axis, `$failures` for height and `$user` for the separate lines. In some views `window_start` is displayed as `TIME_BUCKET`. If the editor does not accept the optional ordering, remove the `order` section and sort the results by time in the view.
 
-The CQL example counts rows, while S03 counts unique UDM record IDs. They agree when one source record becomes one UDM event and appears once per group. For a strict comparison check the selected range, time zone, partial first and last buckets, missing results, source filters and series limits. A missing data point and a recorded zero are different.
+S03 counts unique UDM record IDs per user per bucket. For a strict reading check the selected range, time zone, partial first and last buckets, missing results, source filters and series limits. A missing data point and a recorded zero are different.
 
 ### Work through the boundary
 
@@ -739,7 +725,7 @@ Search also supports `over every 5m` for fixed grouping. `over 5m` has different
 Use `window_start` and `window_end` only with a defined window, in supported sections such as `outcome`, `condition` or query `order`. They are reserved words without `$`. The first and last observed event times are separate measurements.
 
 **Read further**  
-[Apply YARA-L 2.0 windowing logic](https://docs.cloud.google.com/chronicle/docs/yara-l/windowing-logic) · [Match section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/match-syntax) · [Analyze search data with statistics](https://docs.cloud.google.com/chronicle/docs/investigation/statistics-aggregations-in-udm-search) · [Understand rule run scheduling](https://docs.cloud.google.com/chronicle/docs/detection/rule-execution-frequency) · [bucket()](https://library.humio.com/crowdstrike-query-language/functions-bucket.html) · [timeChart()](https://library.humio.com/crowdstrike-query-language/functions-timechart.html) · [Options section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/options-syntax)
+[Apply YARA-L 2.0 windowing logic](https://docs.cloud.google.com/chronicle/docs/yara-l/windowing-logic) · [Match section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/match-syntax) · [Analyze search data with statistics](https://docs.cloud.google.com/chronicle/docs/investigation/statistics-aggregations-in-udm-search) · [Understand rule run scheduling](https://docs.cloud.google.com/chronicle/docs/detection/rule-execution-frequency) · [Options section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/options-syntax)
 
 <a id="c08"></a>
 
@@ -1080,7 +1066,7 @@ Google describes fixed, separate suppression windows. Two findings close in time
 
 ## 11 · Search · Dedup, order, limit and select
 
-CQL often finishes with a table and a sort. In YARA-L Search, the writing order after `condition` is `dedup`, `order`, `limit`, then either `select` or `unselect`. Skip any you do not need. A rule ends earlier, with `condition` and optional `options`.
+A Search query often finishes with a table and a sort. In YARA-L Search, the writing order after `condition` is `dedup`, `order`, `limit`, then either `select` or `unselect`. Skip any you do not need. A rule ends earlier, with `condition` and optional `options`.
 
 | Task | Search section | What happens |
 |---|---|---|
@@ -2462,84 +2448,37 @@ A windowed rule that needs only one event can still be a single-event rule. Requ
 
 <a id="c23"></a>
 
-## 23 · CQL to YARA-L reference
+## 23 · YARA-L reference — common patterns
 
-Work through the CQL query from left to right. Label each part as **filter**, **value**, **join**, **group**, **calculation** or **display**. Put each part into the corresponding YARA-L section. Then verify that the same input records still answer the same question.
+Work through your detection question from left to right. Label each part as **filter**, **value**, **join**, **group**, **calculation** or **display**. Put each part into the corresponding YARA-L section. Then verify that the same input records still answer the same question.
 
-> **Reference:** [CQL Guide (chapters 1–9)](https://github.com/ajettesla/CQL/blob/master/CQL.md) · [Get started with YARA-L](https://docs.cloud.google.com/chronicle/docs/yara-l/getting-started) · [Events syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/events-syntax) · [Match syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/match-syntax) · [Outcome syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/outcome-syntax) · [Condition syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/condition-syntax)
+> **Reference:** [Get started with YARA-L](https://docs.cloud.google.com/chronicle/docs/yara-l/getting-started) · [Events syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/events-syntax) · [Match syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/match-syntax) · [Outcome syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/outcome-syntax) · [Condition syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/condition-syntax)
 
-### Translate a two-step question
+### Common YARA-L patterns
 
-Assume both platforms already use the same source IP and one normalized user name, and one CQL event maps to one UDM event. Select a single ten-minute period. A CQL search might look like this.
-
-```cql
-action="FAIL" User=* SourceIP=*
-| groupBy([SourceIP], function=[count(as=failures), count(User, distinct=true, as=users)])
-| failures >= 15 and users >= 5
-```
-
-| CQL line | R03 decision |
-|---|---|
-| First filter | Choose the actual UDM event type, failure action and populated IP and account |
-| `groupBy([SourceIP])` | Use the IP as the only match key |
-| Two counts | Use `#fail` for distinct failure events and `#user` for distinct users |
-| Final threshold | Put both tests in `condition` and return both counts in `outcome` |
-
-For very large inputs, CQL can estimate the number of distinct values. A CQL search over a selected interval answers a question about that interval. R03 repeatedly considers overlapping ten-minute windows. For a close comparison, first compare one selected period in Search with `match: $ip` and both count outcomes, then decide whether fixed or overlapping time is appropriate.
-
-### Filters, original logs and transformations
-
-| Your CQL task | YARA-L starting point | Translation detail | Reference |
-|---|---|---|---|
-| Repository or `#event_simpleName` | `metadata.log_type`, `metadata.event_type`, `metadata.product_event_type` | Map the actual source and operation. There is no automatic one-to-one field translation | [UDM field list](https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list) |
-| `field=*` | For text use `field != ""` | Missing and empty can both appear as defaults | [Expressions](https://docs.cloud.google.com/chronicle/docs/yara-l/expressions) |
-| `field=value` | `field = "value"` | Check type and case | [Expressions](https://docs.cloud.google.com/chronicle/docs/yara-l/expressions) |
-| `in()` with literal options | Group equality tests with `or` | Use a maintained list for larger sets | [Reference lists](https://docs.cloud.google.com/chronicle/docs/yara-l/reference-list-syntax) |
-| `in()` with reusable values | `field in %list_id` | A named dependency must exist | [Reference lists](https://docs.cloud.google.com/chronicle/docs/yara-l/reference-list-syntax) |
-| `test()` | A comparison in `events` or an outcome check in `condition` | Decide whether it tests a record or a group | [Condition syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/condition-syntax) |
-| `cidr()` | `net.ip_in_range_cidr` or `in cidr %ranges` | Check repeated IPs | [net.ip_in_range_cidr](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| `:=` and `eval()` | `$name = expression` | Assign from event fields or earlier outcomes under section rules | [Expressions](https://docs.cloud.google.com/chronicle/docs/yara-l/expressions) |
-| `lower()`, `upper()` | `strings.to_lower`, `strings.to_upper` | Transform the actual value. `nocase` is a comparison option | [strings.to_lower](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| `format()` and `concat()` | `strings.concat` and suitable `cast.*` conversions | Format timestamps separately | [strings.concat](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) · [cast](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| `regex()` | `re.regex`, `re.capture`, `re.capture_all` | Separate testing, first extraction and all extractions | [re.regex](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-2-0-functions/re-regex) |
-| `replace()` | `re.replace` | Test escaping and capture groups | [re.replace](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-2-0-functions/re-replace) |
-| `splitString()` | `strings.split` | The output is an array | [strings.split](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| `parseJson()` or `kvParse()` | Mapped UDM field, label or parser change | An arbitrary raw-log parser is not built into these rule examples | [UDM usage](https://docs.cloud.google.com/chronicle/docs/unified-data-model/udm-usage) |
-| `array:contains()` or `array:exists()` | Test a repeated field with `any` or a supported result array with `arrays.contains` | Multi-field nested tests need row identity | [arrays.contains](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| `array:length()` | `arrays.length` for a repeated field, `arrays.size` for a computed array | Check the input type | [arrays.length](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| `array:dedup()` | `array_distinct` over relevant matched values | This is an aggregate with a result limit | [array_distinct](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| `objectArray:eval()` | Check nested records, maps and repeated-message support | Preserve relationships in parsing if multiple entries can share keys | [Repeated fields](https://docs.cloud.google.com/chronicle/docs/yara-l/repeated-fields) |
-
-### Counts, charts and joins
-
-| CQL operation | YARA-L starting point | See | Reference |
-|---|---|---|---|
-| `groupBy([User, IP])` | `match: $user, $ip` in Search, with a time window in a grouped rule | 07, 14 | [Match syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/match-syntax) |
-| `stats()` | Several named results under `outcome` | 08 | [Outcome syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/outcome-syntax) |
-| `count()` | `count(metadata.id)` for rows or `count_distinct(metadata.id)` for UDM records | 08 | [count](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| Count unique users | `count_distinct(target.user.userid)` or `#user` | 14 | [count_distinct](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| `collect()` | `array` or `array_distinct` | 08 | [array](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| `sum()`, `min()`, `max()` | Same aggregate names on numeric values | 08 | [sum](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| `avg()`, `stdDev()` | Search `avg`, `stddev`. Rules `window.avg`, `window.stddev` | 08, 25 |
-| Peak or average of custom time counts | Build an inner `stage` with `by 5m`, then use `max` or `avg` | S22 |
-| Precomputed historical activity | Pick a supported `metrics.*` function and dimension set | S20, S21 |
-| `top()` and `rare()` | Group, count, order descending or ascending, limit | S08 |
-| `bucket(span=5m,field=User)` | `match: $user by 5m` | S03 |
-| `timeChart(span=1h,series=User)` | `match: $user by 1h` with a numeric outcome, chart by time and user | S03 |
-| `join()` with different field names | Equate two field paths or bind the same placeholder | 15 |
-| `join(mode=left)` | Search `left join` or rule `$a and #b >= 0` after binding | S04 |
-| `selfJoin()` | Separate event roles over the same source linked by keys | R05, S13 |
-| `selfJoinFilter()` | Decide if you need only groups matching both roles or all underlying records | 15, S13 |
-| `defineTable()` followed by `match()` | A named Search stage joined by fields, or a reusable data table | 18, S09 |
-| `readFile()` and lookup `match()` | A reference list or table created in SecOps | R09 |
-| `ipLocation()`, `asn()` or `rdns()` | Inspect populated IP location, network owner or hostname fields | Extra data depends on available context |
-| `select()`, `table()`, `drop()` | `select`, `unselect` and named outcomes | S02, S17 |
-| `rename()` | Name a placeholder or outcome | No change to stored data |
-| `sort()`, `head()`, `tail()` | Order on the correct field and limit rows in Search | S08, S17 |
-| `formatTime()` | `timestamp.get_timestamp` with a format and time zone | S11 |
-| `createEvents()` | Use the offline data to predict behavior, then test on authorized UDM records | 24 |
-
-**Two CQL details worth checking in the original guide.** The current `join()` reference lists `inner` and `left` modes. Swap which side you preserve when the intended operation resembles a right join, and recheck limits. Its subquery [the query used by the join] defaults to 100,000 rows, can reach 200,000, and defaults to one matching row per key with `max=1`. An apparently identical YARA-L many-to-many join can therefore show more combinations. CrowdStrike also describes `selfJoin()` as able to return false positives [records that qualify even though the target behavior did not happen].
+| Task | YARA-L pattern | Reference |
+|---|---|---|
+| Filter by event type and action | `metadata.event_type = "USER_LOGIN"` and `security_result.action = "FAIL"` | [Events syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/events-syntax) |
+| Match text that is present | `field != ""` | [Expressions](https://docs.cloud.google.com/chronicle/docs/yara-l/expressions) |
+| Match a specific value | `field = "value"` | [Expressions](https://docs.cloud.google.com/chronicle/docs/yara-l/expressions) |
+| Match one of several literal values | Group equality tests with `or` | [Reference lists](https://docs.cloud.google.com/chronicle/docs/yara-l/reference-list-syntax) |
+| Match one of several maintained values | `field in %list_id` | [Reference lists](https://docs.cloud.google.com/chronicle/docs/yara-l/reference-list-syntax) |
+| Test a record versus a group | Comparison in `events`, or an outcome check in `condition` | [Condition syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/condition-syntax) |
+| Check an IP against a CIDR range | `net.ip_in_range_cidr` or `in cidr %ranges` | [net.ip_in_range_cidr](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
+| Assign a value from a field | `$name = expression` | [Expressions](https://docs.cloud.google.com/chronicle/docs/yara-l/expressions) |
+| Transform text case | `strings.to_lower`, `strings.to_upper` | [strings.to_lower](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
+| Join text values | `strings.concat` and suitable `cast.*` conversions | [strings.concat](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) · [cast](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
+| Test or extract with regex | `re.regex`, `re.capture`, `re.capture_all` | [re.regex](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-2-0-functions/re-regex) |
+| Replace text | `re.replace` | [re.replace](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-2-0-functions/re-replace) |
+| Split text into an array | `strings.split` | [strings.split](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
+| Test a repeated field | Test with `any` | [Repeated fields](https://docs.cloud.google.com/chronicle/docs/yara-l/repeated-fields) |
+| Count rows or distinct records | `count(metadata.id)` or `count_distinct(metadata.id)` | [count](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
+| Group and calculate | Several named results under `outcome` | [Outcome syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/outcome-syntax) |
+| Join two event roles | Equate two field paths or bind the same placeholder | [Match syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/match-syntax) |
+| Link events on the same host or key | Separate event roles over the same source linked by keys | S13 |
+| Show chosen columns | `select`, `unselect` and named outcomes | [Select/unselect](https://docs.cloud.google.com/chronicle/docs/investigation/select-unselect) |
+| Order and limit rows | Order on the correct field and limit rows in Search | [Statistics](https://docs.cloud.google.com/chronicle/docs/investigation/statistics-aggregations-in-udm-search) |
+| Format a timestamp | `timestamp.get_timestamp` with a format and time zone | [timestamp.get_timestamp](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
 
 ### S13 · A process tree across two launch events
 
@@ -2611,7 +2550,7 @@ rule Learn_GCS_Write_Then_Viewer_Grant {
 Use the same path, result and single-change checks as R12. A write at 10:06 followed by a qualifying grant at 10:17 can match this rule even when no bucket creation is visible. A pre-existing grant followed only by a write does not qualify.
 
 **Read further**  
-[Your CQL reference, chapters 1–9](https://github.com/ajettesla/CQL/blob/master/CQL.md) · [bucket()](https://library.humio.com/crowdstrike-query-language/functions-bucket.html) · [timeChart()](https://library.humio.com/crowdstrike-query-language/functions-timechart.html) · [groupBy()](https://library.humio.com/crowdstrike-query-language/functions-groupby.html) · [count()](https://library.humio.com/crowdstrike-query-language/functions-count.html) · [join()](https://library.humio.com/crowdstrike-query-language/functions-join.html) · [selfJoin()](https://library.humio.com/crowdstrike-query-language/functions-selfjoin.html) · [Join Methods](https://library.humio.com/crowdstrike-query-language/query-joins-methods.html) · [Get started with YARA-L](https://docs.cloud.google.com/chronicle/docs/yara-l/getting-started) · [Events section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/events-syntax) · [Correlate data using outer joins](https://docs.cloud.google.com/chronicle/docs/investigation/outer-joins) · [Functions](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) · [Use aggregations in YARA-L queries](https://docs.cloud.google.com/chronicle/docs/investigation/use-aggregations-in-yaral-detection-rules) · [Repeated fields](https://docs.cloud.google.com/chronicle/docs/yara-l/repeated-fields) · [Create multi-stage queries](https://docs.cloud.google.com/chronicle/docs/investigation/multi-stage-yaral) · [Unified Data Model field list](https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list) · [UDM usage guide](https://docs.cloud.google.com/chronicle/docs/unified-data-model/udm-usage) · [Collect Google Cloud Audit Logs](https://docs.cloud.google.com/chronicle/docs/ingestion/default-parsers/gcp-cloudaudit) · [Public access prevention](https://docs.cloud.google.com/storage/docs/public-access-prevention)
+[Get started with YARA-L](https://docs.cloud.google.com/chronicle/docs/yara-l/getting-started) · [Events section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/events-syntax) · [Correlate data using outer joins](https://docs.cloud.google.com/chronicle/docs/investigation/outer-joins) · [Functions](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) · [Use aggregations in YARA-L queries](https://docs.cloud.google.com/chronicle/docs/investigation/use-aggregations-in-yaral-detection-rules) · [Repeated fields](https://docs.cloud.google.com/chronicle/docs/yara-l/repeated-fields) · [Create multi-stage queries](https://docs.cloud.google.com/chronicle/docs/investigation/multi-stage-yaral) · [Unified Data Model field list](https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list) · [UDM usage guide](https://docs.cloud.google.com/chronicle/docs/unified-data-model/udm-usage) · [Collect Google Cloud Audit Logs](https://docs.cloud.google.com/chronicle/docs/ingestion/default-parsers/gcp-cloudaudit) · [Public access prevention](https://docs.cloud.google.com/storage/docs/public-access-prevention)
 
 <a id="c24"></a>
 
@@ -2622,7 +2561,7 @@ Use one short session per row. For each exercise, state the unit you are countin
 | Session | Work to do | Finish when you can… |
 |---|---|---|
 | 1 | Run S01 and S02, then adapt R01 | Name the exact fields for one known source |
-| 2 | Rebuild S03 from CQL | Explain a boundary with the same six records |
+| 2 | Run S03 and compare the buckets | Explain a boundary with the same six records |
 | 3 | Compare R02 and R03 | Distinguish event counts from unique user counts |
 | 4 | Build S04 and R04 | Explain the role that connects two different keys |
 | 5 | Test R05, R06 and R07 on paper | Predict reversed, missing and tied events |
@@ -2840,8 +2779,7 @@ The tables cover the 71 headings on Google’s main YARA-L functions page at the
 
 ### What was checked
 
-- The CQL comparisons draw on the supplied CQL guide, particularly chapters 3, 5, 7, 8 and 9. The version reviewed identifies itself as v1.0, dated 19 November 2026.
-- Primary Google pages were used for syntax, window support, join behavior, data types, known issues and rule testing. CrowdStrike’s parameter tables were used for the CQL comparisons.
+- Primary Google pages were used for syntax, window support, join behavior, data types, known issues and rule testing.
 - The Chronicle community example supplied an independent check on placing ordered time comparisons alongside identity links. Sigma’s ordered example helped distinguish event count from event order. Neither was imported as a template.
 - The first 47 checks passed on invented records in the local practice model. The additional checks cover patterns, sample values, grouping, sorting and the hand-calculated daily examples. See `lab/advanced_results.txt` for the individual checks. It tests reasoning about keys, ordering, time and counts. It does not load YARA-L or contact a tenant [your organization’s SecOps environment]. Source mappings, syntax acceptance, production timing, existing rule overlap and alert routing remain unverified.
 
@@ -2929,16 +2867,8 @@ The links below are grouped by the task they help with. The page titles lead to 
 - [BigQuery audit logs overview](https://docs.cloud.google.com/bigquery/docs/reference/auditlogs)
 - [Method: jobs.getQueryResults](https://docs.cloud.google.com/bigquery/docs/reference/rest/v2/jobs/getQueryResults)
 
-### CQL and independent examples
+### Independent examples
 
-- [Your CQL reference, chapters 1–9](https://github.com/ajettesla/CQL/blob/master/CQL.md)
-- [bucket()](https://library.humio.com/crowdstrike-query-language/functions-bucket.html)
-- [timeChart()](https://library.humio.com/crowdstrike-query-language/functions-timechart.html)
-- [groupBy()](https://library.humio.com/crowdstrike-query-language/functions-groupby.html)
-- [count()](https://library.humio.com/crowdstrike-query-language/functions-count.html)
-- [join()](https://library.humio.com/crowdstrike-query-language/functions-join.html)
-- [selfJoin()](https://library.humio.com/crowdstrike-query-language/functions-selfjoin.html)
-- [Join Methods](https://library.humio.com/crowdstrike-query-language/query-joins-methods.html)
 - [Chronicle community rule • suspicious login and Drive download](https://github.com/chronicle/detection-rules/blob/main/rules/community/workspace/google_workspace_suspicious_login_and_google_drive_file_download.yaral)
 - [Sigma • ordered correlation example](https://github.com/SigmaHQ/sigma-specification/blob/main/specification/sigma-correlation-rules-specification.md)
 - [Google community • grouping and outcomes](https://security.googlecloudcommunity.com/tuesday-s-tip-of-the-week-93/tuesday-s-tip-of-the-week-match-windows-and-outcomes-controlling-when-and-what-your-rules-report-8049)
