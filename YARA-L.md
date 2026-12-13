@@ -373,6 +373,30 @@ Use `=` for equality, `!=` for inequality, and `<`, `<=`, `>` or `>=` for ordere
 | `$field = ""` | Field is empty text | Included (match) |
 | `$field != ""` | Field has any non-empty value | Excluded (no match) |
 
+### Negation with regular expressions — exclude a pattern
+
+| Pattern | Meaning | When the field is missing |
+|---------|---------|--------------------------|
+| `not re.regex($field, "pattern")` | Field does NOT match the regex | Excluded (no match) — `re.regex` returns `false` |
+| `$field != //pattern//` | Inline regex: field does not match pattern | Excluded (no match) |
+| `$field = //pattern//` | Field matches the regex | Excluded (no match) |
+| `not($field = //pattern//)` | Field does NOT match inline regex | Included (match) |
+
+```fragment
+# Keep events where hostname does NOT look like an API server
+not re.regex($e.target.hostname, `^api-[0-9]+\.lab\.example$`)
+
+# Same test using inline regex negation
+$e.target.hostname != //^api-[0-9]+\.lab\.example$//
+
+# Keep events where command line is NOT base64-encoded PowerShell
+not re.regex($e.target.process.command_line, `(?i)-enc\s+\w+`)
+
+# Combine: login failures that are NOT from a known admin IP
+$e.security_result.action = "FAIL"
+not re.regex($e.principal.ip, `^10\.0\.1\.(10|11|12)$`)
+```
+
 ```fragment
 # Keep events where user exists but is not "admin"
 $e.target.user.userid != ""
@@ -384,7 +408,7 @@ not($e.target.user.userid = "admin")
 $e.principal.hostname != ""
 ```
 
-> **Reference:** [Expressions, operators, and other constructs](https://docs.cloud.google.com/chronicle/docs/yara-l/expressions) · [UDM resource types](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1alpha/Noun)
+> **Reference:** [Expressions, operators, and other constructs](https://docs.cloud.google.com/chronicle/docs/yara-l/expressions) · [re.regex](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-2-0-functions/re-regex)
 
 ```fragment
 $e.metadata.log_type = "GCP_CLOUDAUDIT"
