@@ -1461,6 +1461,75 @@ Google pre-computes `metrics.*` summaries at ingestion time:
 
 If you need to count, sum, or average a custom UDM field or expression that is not one of the supported `metrics.*` names, do not use `metrics.*`. Use a regular grouped Search with `count()`, `count_distinct()`, `sum()`, `avg()` in `outcome`, or `window.*` functions in a rule.
 
+---
+
+### Metric function vs metric type vs UDM field — three separate concepts
+
+A `metrics.*` call combines three different things. Confusing them is a common source of errors:
+
+| Concept | Example | Purpose | Fixed by Google? |
+|---------|---------|---------|-----------------|
+| **Metric function** | `metrics.auth_attempts_fail()` | Which event population to analyse | ✅ Yes — pick from ~22 supported functions |
+| **Metric type** | `event_count_sum` | What to measure inside each time bin | ✅ Yes — only 5 documented types |
+| **UDM field** | `target.user.userid` | Which entity's history to look up | ❌ No — but must be a supported dimension |
+
+Consider this example:
+
+```yaral
+outcome:
+    $total = max(metrics.auth_attempts_fail(
+        period:1d,
+        window:30d,
+        metric:event_count_sum,
+        agg:sum,
+        target.user.userid:$user
+    ))
+```
+
+| Component | Role |
+|-----------|------|
+| `metrics.auth_attempts_fail()` | Metric function — which event population (failed logins) |
+| `metric:event_count_sum` | Metric type — what to measure (count of events) |
+| `target.user.userid:$user` | UDM field — which user's history to look up (dimension) |
+| `agg:sum` | How to combine historical bins into one number |
+
+---
+
+### Can we use these five metric types for other activities?
+
+Yes — the same metric types work across different supported metric functions:
+
+| Metric type | Other possible use cases |
+|-------------|-------------------------|
+| `event_count_sum` | Number of DNS queries, HTTP requests, or process executions |
+| `first_seen` | First time a machine queried a domain |
+| `last_seen` | Last time a particular file was executed |
+| `value_sum` | Total network bytes transferred (restricted to byte functions) |
+| `num_unique_filter_values` | Number of different domains queried by a machine |
+
+Google currently documents only these five metric types. `value_sum` is restricted to functions containing `bytes` in their names (e.g., `metrics.network_bytes_outbound`).
+
+---
+
+### Can we create our own custom metrics?
+
+**No.** Google does not provide a way to create custom `metrics.*` functions or custom metric types. You cannot write:
+
+```yaral
+# ❌ These do not exist:
+metrics.custom()
+metrics.gcp_iam_changes()
+metrics.event_count()
+metrics.service_account_creation()
+
+# ❌ You cannot create a new metric type either:
+metric:custom_sum
+```
+
+Google controls which historical measurements are available through `metrics.*`. If your detection need isn't covered by one of the ~22 supported functions, you must calculate your own statistics directly from UDM events using regular Search aggregation (`count()`, `count_distinct()`, `sum()`, `avg()`) or multi-stage queries (see S22).
+
+---
+
 ### What works vs what does not — side by side
 
 ```fragment
@@ -1543,7 +1612,113 @@ The Search metrics reference also lists `earliest` and `latest` for time. Use S1
 
 Take 30 fully observed days. Daily counts on three days are 2, 4 and 6. The remaining 27 days have zero. The total is 12, the maximum is 6 and the count of active days is 3. The metric average is `12 / 3 = 4`. A calendar-day average including all zeros would be `12 / 30 = 0.4`. If you require at least three events per day first, only 4 and 6 remain, so the new average is 5. In real data, establish that the feed was working before treating an empty day as zero.
 
+---
 
+### Supported dimension combinations — which UDM fields work together
+
+A historical function accepts specific **combinations** of fields. Finding each field somewhere on the documentation does not establish that they can be used together. Start with one supported set. Confirm that every lookup value is populated and has the same format as the historical key. A lower-case version that helped a raw join can miss a case-sensitive lookup.
+
+| Function family | Supported dimension combinations | NOT supported |
+|-----------------|---------------------------------|---------------|
+| `metrics.auth_attempts_*` | `target.user.userid:$user` | `target.user.userid` alone with `target.application` |
+| `metrics.dns_queries_*` | `principal.asset.hostname:$host`<br>`principal.asset.ip:$ip`<br>`principal.asset.hostname` + `network.dns_domain` | `network.dns_domain` alone<br>`metadata.log_type`<br>`metadata.product_event_type` |
+| `metrics.dns_bytes_outbound` | `principal.asset.hostname:$host`<br>`principal.asset.ip:$ip` | `target.resource.name`<br>`principal.process.command_line` |
+| `metrics.network_bytes_*` | `principal.asset.ip:$ip`<br>`principal.asset.hostname:$host` | `principal.ip` (may differ from `principal.asset.ip`) |
+| `metrics.file_executions_*` | `metadata.event_type:$type` + `principal.process.file.sha256:$sha` | — |
+| `metrics.resource_*` / `metrics.alert_event_name_count` | `principal.asset.asset_id:$asset` + `principal.process.file.full_path:$path` + `security_result.rule_name:$name`<br>`principal.user.userid:$actor` + `metadata.vendor_name:$vendor` + `metadata.product_name:$product` | — |
+
+Even when a field is supported, you must use a supported **combination** of fields. A namespace (the source scope used to keep values such as identical hostnames separate) is optional when tied to a supported entity. For `principal.asset.hostname:$host`, you can add `principal.namespace:$ns` when available. Omitting it can pool namespaces.
+
+A raw `events` filter narrows the current events. It does **not** rewrite the definition of the stored metric. If the metric lacks the field you need, use your own grouped Search.
+
+---
+
+### Worked example 1 · Total DNS queries from a machine
+
+**WHY:** Detect when a host queries far more domains than its historical norm — possible sign of domain generation algorithms (DGA) or data exfiltration over DNS.
+
+**HOW:**
+
+```search
+metadata.event_type = "NETWORK_DNS"
+$host = principal.asset.hostname
+$host != ""
+
+match:
+  $host by 1h
+
+outcome:
+  $current_dns = count_distinct(metadata.id)
+  $peak_daily_dns = max(metrics.dns_queries_total(
+    period:1d, window:30d,
+    metric:event_count_sum, agg:max,
+    principal.asset.hostname:$host
+  ))
+  $excess = $current_dns - $peak_daily_dns
+
+order:
+  $excess desc
+```
+
+**Skepticism:** A zero for `$peak_daily_dns` can mean no events OR no history available. Check `$active_days >= 7` before alerting. Daily history has up to a 6-hour delay.
+
+---
+
+### Worked example 2 · First time a machine queried a domain
+
+**WHY:** Detect when a machine queries a domain for the first time — possible sign of new C2 communication or software installation.
+
+**HOW:**
+
+```search
+metadata.event_type = "NETWORK_DNS"
+$host = principal.asset.hostname
+$domain = network.dns_question_name
+$host != ""
+$domain != ""
+
+match:
+  $host
+
+outcome:
+  $first_seen_domain = max(metrics.dns_queries_total(
+    period:1d, window:30d,
+    metric:first_seen, agg:min,
+    principal.asset.hostname:$host,
+    network.dns_domain:$domain
+  ))
+```
+
+**Skepticism:** `first_seen` returns the earliest matching event time in a period. `agg:min` gives the earliest observed time. This requires `network.dns_domain` as a dimension combined with `principal.asset.hostname` — `network.dns_domain` alone is not supported.
+
+---
+
+### Worked example 3 · Maximum different domains queried per day
+
+**WHY:** Detect when a host queries an unusually large number of distinct domains — possible sign of DGA or DNS tunneling.
+
+**HOW:**
+
+```search
+metadata.event_type = "NETWORK_DNS"
+$host = principal.asset.hostname
+$host != ""
+
+match:
+  $host
+
+outcome:
+  $max_unique_domains = max(metrics.dns_queries_total(
+    period:1d, window:30d,
+    metric:num_unique_filter_values, agg:max,
+    principal.asset.hostname:$host,
+    network.dns_domain:*
+  ))
+```
+
+**Skepticism:** `num_unique_filter_values` needs exactly one wildcard field (`network.dns_domain:*`). The `*` marks the field whose distinct values to count. Google allows one such field per calculation. A daily sum would count the same domain on multiple days; `agg:max` gives the largest daily count instead.
+
+---
 
 ### S20 · Compare the current login count with daily history
 
