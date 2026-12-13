@@ -1,8 +1,8 @@
 # YARA-L 2.0 from scratch
 
 **Google SecOps rule writing for YARA-L 2.0**  
-26 chapters · 19 rule drafts · 22 searches · 20 practice questions  
-**Version:** 1.0 · **Review date:** 12 December 2026 · **Target:** Google SecOps (Chronicle) YARA-L 2.0
+33 chapters · 19 rule drafts · 22 searches · 20 practice questions  
+**Version:** 1.2 · **Review date:** 13 December 2026 · **Target:** Google SecOps (Chronicle) YARA-L 2.0
 
 ---
 
@@ -4030,16 +4030,619 @@ This is a community learning guide. Issues and pull requests are welcome for:
 
 **Official documentation is the authority.** Community examples are useful for learning patterns but must not override current product documentation.
 
-## Version History
+# Chapter 27 — Rule Operations and Lifecycle
 
-| Version | Date | Changes |
-|---------|------|---------|
-| 1.0 | 12 December 2026 | Initial release: 26 chapters, 19 rule drafts, 22 searches, 20 practice questions |
-| 1.1 | 13 December 2026 | Removed CQL references (standalone guide); added Parts taxonomy + chapter type tags; added inline regex syntax and negation-with-regex patterns; added Common Detection Patterns section (10 patterns with CQL/SPL translations); added MITRE ATT&CK mapping; added glossary, contributing guide, version history, file inventory |
+**Part:** VI — Lifecycle  
+**Type:** Procedure
+
+**Why this exists:** Writing a detection rule is only the beginning. Rules must be deployed, tested, monitored, and maintained. A rule that works in test may fail in production due to different data volumes, field extractions, or scheduling behavior.
+
+**What it is:** Real-time vs scheduled rules, rule run frequency, enable/disable/archive, rule labels and ownership, rule replay and retrohunt, quotas and limits.
+
+**How to use it:** Write your rule, test it against known-bad and known-good data, then schedule it with appropriate triggers and actions. Monitor alert volume and tune as needed.
+
+**What can go wrong:** Scheduled rules consume search head resources. Poorly designed rules fire too often (alert fatigue) or too rarely (missed detections). Live queries are expensive for long time ranges.
+
+---
+
+## 27.1 Real-Time vs Scheduled Rules
+
+| Aspect | Scheduled Rule | Live Rule |
+|--------|-------------|-----------|
+| Execution | Runs on a schedule | Runs continuously |
+| Cost | Predictable | Higher (continuous) |
+| Use case | Routine detections | Critical real-time alerting |
+| Alerting | Yes, with suppression | Yes, immediate |
+| Time range | Fixed (e.g., last 1 hour) | Sliding window |
+
+**Skepticism:** Live rules on high-volume log types can be expensive. Use scheduled rules for routine detections, live rules only for critical real-time alerting.
+
+---
+
+## 27.2 Rule Run Frequency
+
+| Frequency | Use Case | Considerations |
+|-----------|----------|----------------|
+| Every 1 minute | Critical real-time detections | High resource usage |
+| Every 5 minutes | Most detection rules | Good balance |
+| Every 15 minutes | Less critical detections | Lower resource usage |
+| Every hour | Historical/daily detections | Lowest resource usage |
+
+**Skepticism:** More frequent = faster detection but higher cost. Less frequent = cheaper but slower detection. Match frequency to the detection's urgency.
+
+---
+
+## 27.3 Enable, Disable, Archive
+
+| Action | Purpose | When to Use |
+|--------|---------|-------------|
+| Enable | Activate rule for production | After testing and validation |
+| Disable | Temporarily stop rule | During tuning or incidents |
+| Archive | Remove from active rules | When rule is obsolete |
+
+**Skepticism:** Disabled rules still exist but don't fire. Archived rules are preserved for reference but don't run. Don't forget to re-enable disabled rules after tuning.
+
+---
+
+## 27.4 Rule Labels and Ownership
+
+| Label | Purpose | Example |
+|-------|---------|---------|
+| `owner` | Who maintains the rule | `soc-team-lead` |
+| `severity` | Expected impact | `HIGH`, `MEDIUM`, `LOW` |
+| `category` | Detection category | `Authentication`, `Network` |
+| `tactic` | MITRE ATT&CK tactic | `credential-access` |
+| `technique` | MITRE ATT&CK technique | `T1110` |
+
+**Skepticism:** Labels don't affect rule behavior — they're for organization and filtering. Keep them accurate and up to date.
+
+---
+
+## 27.5 Rule Replay and Retrohunt
+
+**Rule Replay:** Re-run a rule against historical data to see what it would have detected.
+
+**Retrohunt:** Run a new or modified rule against historical data to find past incidents.
+
+**Skepticism:** Retrohunt on large time ranges can be expensive. Limit the time range and source. Retrohunt results show what the rule *would* have caught, not what it *did* catch.
+
+---
+
+## 27.6 Rule Quotas and Limits
+
+| Limit | Description | Typical Value |
+|-------|-------------|---------------|
+| Concurrent rules | Rules running at once | Varies by tier |
+| Rule run frequency | How often a rule runs | Varies by tier |
+| Rule lookback | How far back a rule can look | Varies by tier |
+| Alert volume | Alerts per rule per day | Varies by tier |
+
+**Skepticism:** Quota exhaustion delays or rejects rules. Monitor rule usage and tier limits.
+
+---
+
+# Chapter 28 — Curated Detections and Exclusions
+
+**Part:** IV — Advanced Detection Patterns  
+**Type:** Reference
+
+**Why this exists:** Google SecOps provides curated detections — pre-built rules from Google's security team. Understanding them helps you avoid duplicating effort and know when to use exclusions.
+
+**What it is:** Curated detections are Google-authored YARA-L rules covering common threats. Rule exclusions let you suppress specific detections without disabling the entire rule.
+
+**How to use it:** Review curated detections for your industry. Enable relevant ones. Use exclusions to suppress false positives from known-good activity.
+
+**What can go wrong:** Curated detections may not match your environment. Over-excluding can hide real attacks. Under-excluding creates alert fatigue.
+
+---
+
+## 28.1 What Are Curated Detections?
+
+Curated detections are pre-built YARA-L rules provided by Google's security researchers. They cover:
+
+- Common attack patterns (brute force, lateral movement, exfiltration)
+- Known-bad indicators (malicious IPs, domains, hashes)
+- Misconfigurations (public buckets, overly permissive IAM)
+
+**Skepticism:** Curated detections are generic — they may not match your specific environment. Test before enabling in production.
+
+---
+
+## 28.2 Reviewing Curated Detections
+
+| Review Step | What to Check |
+|-------------|---------------|
+| Rule logic | Does it match your environment? |
+| Thresholds | Are they appropriate for your volume? |
+| Field mappings | Do UDM fields match your parsers? |
+| Severity | Is it appropriate for your risk tolerance? |
+
+**Skepticism:** Curated detections are a starting point, not a final answer. Always validate against your data.
+
+---
+
+## 28.3 Rule Exclusions
+
+Rule exclusions let you suppress specific detections without disabling the entire rule:
+
+```yaral
+rule Learn_ExclusionExample {
+  meta:
+    author = "Detection Lab"
+    description = "Exclude known-good service account"
+    severity = "MEDIUM"
+
+  events:
+    $e.metadata.event_type = "USER_LOGIN"
+    $e.security_result.action = "FAIL"
+    $user = $e.target.user.userid
+    $user != ""
+    not($user in %svc_accounts)
+
+  match:
+    $user over 10m
+
+  outcome:
+    $failures = count_distinct($e.metadata.id)
+
+  condition:
+    #fail >= 5
+}
+```
+
+**Skepticism:** Exclusions are a blunt instrument. Document why each exclusion exists. Review exclusions regularly — they can become outdated.
+
+---
+
+## 28.4 Exclusion Best Practices
+
+| Practice | Reason |
+|----------|--------|
+| Document why | Future editors need context |
+| Review regularly | Exclusions can become outdated |
+| Scope narrowly | Don't exclude more than necessary |
+| Test after changes | Ensure exclusion doesn't hide real attacks |
+
+---
+
+# Chapter 29 — Tuning and False Positives
+
+**Part:** IV — Advanced Detection Patterns  
+**Type:** Procedure
+
+**Why this exists:** A detection that fires too often is ignored. A detection that never fires is useless. Tuning balances sensitivity with specificity.
+
+**What it is:** False-positive tuning, allowlists, threshold adjustment, testing with `createEvents()`, validating ATT&CK mappings.
+
+**How to use it:** Test each detection against known-bad and known-good data. Tune thresholds based on your environment's baseline. Document false positives and adjust.
+
+**What can go wrong:** Untuned detections create alert fatigue. Untested detections fail in production. Undocumented detections become orphaned when the author leaves.
+
+---
+
+## 29.1 False-Positive Tuning
+
+| Technique | When to Use | Example |
+|-----------|-------------|---------|
+| Allowlist | Known-good IPs, users, hosts | Exclude `10.0.1.10` (admin workstation) |
+| Threshold adjustment | Reduce noise from normal activity | Raise threshold from 3 to 5 failures |
+| Time window | Account for normal burstiness | Expand from 5m to 15m window |
+| Additional field | Require more specific conditions | Add `ImageFileName=powershell.exe` |
+
+**Skepticism:** Each tuning adjustment reduces false positives but may also reduce true positives. Balance carefully.
+
+---
+
+## 29.2 Testing with createEvents()
+
+```yaral
+rule Learn_BruteForce_Test {
+  meta:
+    author = "Detection Lab"
+    description = "Test brute force detection with 5 failures"
+    severity = "MEDIUM"
+
+  events:
+    $e.metadata.event_type = "USER_LOGIN"
+    $e.security_result.action = "FAIL"
+    $e.target.user.userid = $user
+    $e.principal.ip = $ip
+    $user != ""
+    $ip != ""
+
+  match:
+    $user, $ip over 10m
+
+  outcome:
+    $failures = count_distinct($e.metadata.id)
+
+  condition:
+    #fail >= 5
+}
+```
+
+Test with `createEvents()` synthetic data:
+
+```cql
+// Create 5 failures from one IP — should trigger
+createEvents([
+  "@timestamp=2026-09-23T10:00:00Z, metadata.event_type=USER_LOGIN, security_result.action=FAIL, target.user.userid=admin, principal.ip=10.0.1.10",
+  "@timestamp=2026-09-23T10:00:30Z, metadata.event_type=USER_LOGIN, security_result.action=FAIL, target.user.userid=admin, principal.ip=10.0.1.10",
+  "@timestamp=2026-09-23T10:01:00Z, metadata.event_type=USER_LOGIN, security_result.action=FAIL, target.user.userid=admin, principal.ip=10.0.1.10",
+  "@timestamp=2026-09-23T10:01:30Z, metadata.event_type=USER_LOGIN, security_result.action=FAIL, target.user.userid=admin, principal.ip=10.0.1.10",
+  "@timestamp=2026-09-23T10:02:00Z, metadata.event_type=USER_LOGIN, security_result.action=FAIL, target.user.userid=admin, principal.ip=10.0.1.10"
+])
+```
+
+**Expected output:** Detection fires — 5 failures from one account/IP in 10 minutes.
+
+---
+
+## 29.3 Validating ATT&CK Mappings
+
+| ATT&CK Technique | YARA-L Detection | Validation |
+|-----------------|---------------|------------|
+| T1110 Brute Force | `match: $user, $ip over 10m` + `#fail >= 5` | Test with 5+ failures from one IP |
+| T1059 PowerShell | `re.regex($cmd, "(?i)-enc\s+\w+")` | Test with encoded PowerShell |
+| T1071 Standard Web Protocol | `re.regex($url, "https?://.*")` + external IP | Test with external HTTPS connections |
+
+**Skepticism:** ATT&CK mappings are guidelines, not guarantees. A technique mapping doesn't mean your detection catches all variants of that technique.
+
+---
+
+## 29.4 Detection Quality Checklist
+
+- [ ] Tested with `createEvents()` against known-bad data
+- [ ] Tested against known-good data (no false positives)
+- [ ] Threshold tuned to environment baseline
+- [ ] ATT&CK mapping documented
+- [ ] Owner assigned
+- [ ] Review schedule established
+- [ ] Suppression/throttling configured
+- [ ] Alert action configured (email, webhook, etc.)
+
+---
+
+# Chapter 30 — After-Detection Response
+
+**Part:** IV — Advanced Detection Patterns  
+**Type:** Procedure
+
+**Why this exists:** A detection that fires is only the beginning. What happens next — alert triage, investigation, response — determines whether the detection provides value.
+
+**What it is:** Alert state, case creation, SOAR playbooks, webhooks, incident response integration.
+
+**How to use it:** When a rule fires, investigate the alert, create a case if needed, and trigger automated response where appropriate.
+
+**What can go wrong:** Alerts without response are noise. Slow response allows attacks to succeed. Poor documentation means lessons aren't learned.
+
+---
+
+## 30.1 Alert State Lifecycle
+
+| State | Meaning | Next Action |
+|-------|---------|-------------|
+| New | Just fired, not yet reviewed | Triage and investigate |
+| In Progress | Analyst is investigating | Continue investigation or resolve |
+| Resolved | Investigation complete | Document findings |
+| Closed | False positive or resolved incident | Archive for reference |
+| Reopened | New evidence found | Re-investigate |
+
+**Skepticism:** Alert state changes should be documented. An alert resolved without documentation loses its investigative value.
+
+---
+
+## 30.2 Case Creation
+
+When an alert requires investigation, create a case with:
+
+- Alert details (rule name, severity, time, source)
+- Affected entities (user, host, IP)
+- Investigation steps and findings
+- Resolution and lessons learned
+
+**Skepticism:** Cases without documentation are useless for future reference. Always document what you found and what you did.
+
+---
+
+## 30.3 SOAR Playbooks
+
+SOAR (Security Orchestration, Automation, and Response) playbooks automate common response actions:
+
+| Playbook | Trigger | Actions |
+|----------|---------|---------|
+| Brute Force | Failed login alert | Disable account, block IP, notify admin |
+| Malware Detection | Malware alert | Isolate host, collect forensics, block hash |
+| Phishing | Phishing email alert | Block sender, delete email, warn users |
+
+**Skepticism:** SOAR playbooks require integration setup and testing. Don't automate destructive actions without manual approval.
+
+---
+
+## 30.4 Webhooks
+
+Webhooks send alert data to external systems:
+
+```yaral
+rule Learn_WebhookAlert {
+  meta:
+    author = "Detection Lab"
+    description = "Send alert to SOAR via webhook"
+    severity = "HIGH"
+
+  events:
+    $e.metadata.event_type = "USER_LOGIN"
+    $e.security_result.action = "FAIL"
+    $user = $e.target.user.userid
+    $user != ""
+
+  match:
+    $user over 10m
+
+  outcome:
+    $failures = count_distinct($e.metadata.id)
+
+  condition:
+    #fail >= 5
+}
+```
+
+**Skepticism:** Webhooks require endpoint configuration and authentication. Test delivery before relying on them.
+
+---
+
+# Chapter 31 — Parsers and UDM Mapping
+
+**Part:** I — Foundations  
+**Type:** Procedure
+
+**Why this exists:** You can't write YARA-L rules against data that hasn't been parsed into UDM fields. Understanding how parsers work helps you choose the right fields and troubleshoot missing data.
+
+**What it is:** Parser structure, UDM mapping, timestamp handling, field naming conventions, testing parsers against sample data.
+
+**How to use it:** When a field is missing from your rule results, check whether it exists in the raw event and whether the parser extracts it.
+
+**What can go wrong:** Fields not extracted by the parser are unavailable at rule time. Timestamps in the wrong format break time-based rules. Case-sensitive field names cause missed matches.
+
+---
+
+## 31.1 One Raw Log Line to UDM
+
+**Raw Log (Google Cloud Audit):**
+```json
+{
+  "protoPayload": {
+    "serviceName": "storage.googleapis.com",
+    "methodName": "storage.objects.create",
+    "authenticationInfo": {
+      "principalEmail": "user@example.com"
+    },
+    "resourceName": "projects/_/buckets/my-bucket/objects/file.txt",
+    "status": {}
+  },
+  "receiveTimestamp": "2026-09-23T10:15:22Z"
+}
+```
+
+**UDM Mapping:**
+| UDM Field | Source | Example Value |
+|-----------|--------|---------------|
+| `metadata.event_type` | `methodName` | `STORAGE_OBJECTS_CREATE` |
+| `target.resource.name` | `resourceName` | `projects/_/buckets/my-bucket/objects/file.txt` |
+| `principal.user.email_addresses` | `authenticationInfo.principalEmail` | `user@example.com` |
+| `security_result.action` | `status` | `ALLOW` |
+| `metadata.event_timestamp` | `receiveTimestamp` | `2026-09-23T10:15:22Z` |
+
+**Skepticism:** Parser mappings vary by log source and parser version. Always verify against your actual events.
+
+---
+
+## 31.2 Testing Parser Mappings
+
+```yaral
+rule Learn_ParserTest {
+  meta:
+    author = "Detection Lab"
+    description = "Test parser field extraction"
+    severity = "INFO"
+
+  events:
+    $e.metadata.event_type = "STORAGE_OBJECTS_CREATE"
+    $e.target.resource.name = $path
+    $path != ""
+
+  match:
+    $path
+
+  outcome:
+    $count = count_distinct($e.metadata.id)
+
+  condition:
+    #e >= 1
+}
+```
+
+**Skepticism:** If the rule returns zero results, check whether the parser extracts `target.resource.name` correctly. Use Search to inspect actual UDM fields.
+
+---
+
+# Chapter 32 — Entity Context (Worked Example)
+
+**Part:** IV — Advanced Detection Patterns  
+**Type:** Procedure
+
+**Why this exists:** Raw events often lack context — is this IP known-bad? Is this user on the watchlist? Is this host a critical asset? Entity context adds that information.
+
+**What it is:** Reference lists, data tables, entity context, and how to use them in detections.
+
+**How to use it:** Create a reference list of known-bad IPs. Use `in %list` to check event fields against it. Create data tables for entity context (asset criticality, user risk scores).
+
+**What can go wrong:** Reference lists become stale. Entity context can be wrong (hostname reused by different machine). Always verify before acting.
+
+---
+
+## 32.1 Reference Lists
+
+```yaral
+rule Learn_DenylistIPs {
+  meta:
+    author = "Detection Lab"
+    description = "Flag connections to known-bad IPs"
+    severity = "HIGH"
+
+  events:
+    $e.metadata.event_type = "NETWORK_CONNECTION"
+    $e.principal.ip != ""
+    $e.principal.ip in %denylist_ips
+
+  match:
+    $e.principal.ip over 10m
+
+  outcome:
+    $hit_ips = array_distinct($e.principal.ip)
+
+  condition:
+    $e
+}
+```
+
+**Skepticism:** Reference lists require maintenance. Add new bad IPs, remove false positives, remove obsolete entries.
+
+---
+
+## 32.2 Data Tables for Entity Context
+
+```
+| userid | hostname | criticality | owner |
+|--------|----------|-------------|-------|
+| admin | app-01 | critical | alice |
+| devops | app-02 | high | bob |
+| jdoe | wkstn-05 | medium | charlie |
+```
+
+```yaral
+rule Learn_AssetContext {
+  meta:
+    author = "Detection Lab"
+    description = "Detect activity on critical assets"
+    severity = "MEDIUM"
+
+  events:
+    $e.metadata.event_type = "NETWORK_CONNECTION"
+    $e.principal.hostname = $host
+    $host != ""
+
+  match:
+    $host over 10m
+
+  outcome:
+    $destinations = array_distinct($e.target.ip)
+
+  condition:
+    $e
+}
+```
+
+**Skepticism:** Data tables require maintenance. Hostnames can be reused by different machines. Verify asset identifier stability.
+
+---
+
+## 32.3 Entity Risk Scoring
+
+Combine multiple signals into a risk score:
+
+```yaral
+rule Learn_EntityRisk {
+  meta:
+    author = "Detection Lab"
+    description = "Calculate entity risk score"
+    severity = "INFO"
+
+  events:
+    $e.metadata.event_type = "USER_LOGIN"
+    $e.security_result.action = "FAIL"
+    $user = $e.target.user.userid
+    $user != ""
+
+  match:
+    $user over 10m
+
+  outcome:
+    $failures = count_distinct($e.metadata.id)
+    $risk_score = if($failures >= 10, 80, if($failures >= 5, 50, 20))
+
+  condition:
+    #fail >= 3
+}
+```
+
+**Skepticism:** Risk scores are relative — calibrate them to your environment. A score of 80 may be critical in one environment and normal in another.
+
+---
+
+# Chapter 33 — AI-Assisted Authoring
+
+**Part:** VII — Reference and Practice  
+**Type:** Reference
+
+**Why this exists:** AI can help draft detection rules faster, but AI-generated rules need verification. Understanding how to use AI effectively — and when to trust it — improves detection quality.
+
+**What it is:** Using AI for rule drafting, with a validation checklist.
+
+**How to use it:** Ask AI to draft a rule, then verify every section against official documentation. Test with `createEvents()` before deploying.
+
+**What can go wrong:** AI can hallucinate function names, sections, or syntax. AI-generated rules may not match your environment. Always verify.
+
+---
+
+## 33.1 AI Drafting Checklist
+
+| Check | What to Verify |
+|-------|---------------|
+| Rule sections | `meta`, `events`, `match`, `outcome`, `condition`, `options` present |
+| Section order | `meta` first, then `events`, then `match`, then `outcome`, then `condition`, then `options` |
+| Field names | UDM fields match your parser's schema |
+| Placeholder binding | Every `$name` assigned before use |
+| Condition logic | Correct event roles and counts |
+| Options | `suppression_window` appropriate for detection frequency |
+
+**Skepticism:** AI can hallucinate — it may invent functions, sections, or syntax that don't exist. Always verify against official documentation.
+
+---
+
+## 33.2 AI Prompt Template
+
+```
+Write a YARA-L 2.0 detection rule for [detection description].
+
+Requirements:
+- Use UDM field names from Google SecOps documentation
+- Include meta, events, match, outcome, condition sections
+- Add appropriate suppression options
+- Include severity and description
+- Test with createEvents() example
+```
+
+**Skepticism:** AI prompts produce generic rules. Adapt to your environment's field names, event types, and thresholds.
+
+---
+
+## 33.3 Validating AI-Generated Rules
+
+1. Copy the AI-generated rule into Rules Editor
+2. Check for syntax errors
+3. Test with `createEvents()` synthetic data
+4. Test against known-good data (no false positives)
+5. Verify field names against your parser schema
+6. Adjust thresholds based on your environment
+
+**Skepticism:** AI-generated rules are a starting point, not a final answer. Always validate against your data.
+
+---
 
 ## File Inventory
 
 | File | Purpose |
 |------|---------|
 | `README.md` | Overview, contents by Part + Type, prerequisites, related resources, sister repos |
-| `YARA-L.md` | Complete 26-chapter YARA-L 2.0 guide including Common Detection Patterns, MITRE ATT&CK mapping, glossary, and reference tables |
+| `YARA-L.md` | Complete 33-chapter YARA-L 2.0 guide including detection patterns, MITRE ATT&CK mapping, glossary, and reference tables |

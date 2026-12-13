@@ -1,17 +1,21 @@
-# YARA-L 2.0 Guide — Google SecOps Detection Rules (v1.1)
+# YARA-L 2.0 Guide — Google SecOps Detection Rules (v1.2)
 
 A comprehensive, practical guide for writing YARA-L 2.0 detection rules in Google SecOps.
 
-**Version:** 1.1  
+**Version:** 1.2  
 **Review date:** 13 December 2026
 
 ## Overview
 
-This guide contains **26 chapters** covering the complete YARA-L 2.0 language, with:
+This guide contains **33 chapters** covering the complete YARA-L 2.0 language, with:
 - **19 rule drafts** (R01–R19) — progressive examples from single-event to multi-stage detections
 - **22 searches** (S01–S22) — investigative queries for discovery and debugging
 - **20 practice questions** — hands-on exercises with answer key
 - **metrics.* deep-dive** — 175+ lines covering function anatomy, DNS/network examples, dimension tables, and skepticism
+- **Rule operations & lifecycle** — rule scheduling, suppression, curated detections, tuning, false positives, after-detection response
+- **Parsers & UDM mapping** — one raw log line to UDM field mapping
+- **Entity context** — reference lists, data tables, risk scoring
+- **AI-assisted authoring** — drafting rules with AI, validation checklist
 
 ## Contents
 
@@ -45,6 +49,13 @@ Chapter types: **Concept** = ideas/decisions · **Procedure** = steps to write �
 | | 24 | Practice and answer key | Practice |
 | | 25 | Function index | Reference |
 | | 26 | Sources and verification notes | Reference |
+| **VIII · Rule Operations & Lifecycle** | 27 | Rule operations and lifecycle — scheduling, suppression, curated detections | Procedure |
+| | 28 | Curated detections and exclusions — reviewing and managing Google detections | Reference |
+| | 29 | Tuning and false positives — threshold tuning, allowlists, testing | Procedure |
+| | 30 | After-detection response — alert state, case creation, SOAR playbooks | Procedure |
+| | 31 | Parsers and UDM mapping — one raw log line to UDM field mapping | Procedure |
+| | 32 | Entity context — reference lists, data tables, risk scoring | Procedure |
+| | 33 | AI-assisted authoring — drafting rules with AI, validation checklist | Reference |
 
 ## Quick Start
 
