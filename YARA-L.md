@@ -2000,6 +2000,8 @@ For three populated blocks with 2, 3 and 7 failures the output is 3 blocks, an a
 **Read further**  
 [Use metrics functions for Risk Analytics rules](https://docs.cloud.google.com/chronicle/docs/detection/metrics-functions) · [Historical metrics in Search](https://docs.cloud.google.com/chronicle/docs/investigation/yara-l-2-0-metrics-search) · [Match section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/match-syntax) · [Analyze search data with statistics](https://docs.cloud.google.com/chronicle/docs/investigation/statistics-aggregations-in-udm-search) · [Use aggregations in YARA-L queries](https://docs.cloud.google.com/chronicle/docs/investigation/use-aggregations-in-yaral-detection-rules) · [Create multi-stage queries](https://docs.cloud.google.com/chronicle/docs/investigation/multi-stage-yaral) · [Apply YARA-L 2.0 windowing logic](https://docs.cloud.google.com/chronicle/docs/yara-l/windowing-logic) · [Outcome section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/outcome-syntax)
 
+**Verified on:** Google SecOps (Chronicle) YARA-L 2.0 documentation, 13 December 2026. Metric function names, dimension combinations, and parameter support checked against official documentation. Example queries have not been executed against a live tenant.
+
 <a id="c14"></a>
 
 ## 14 · Thresholds and distinct counts

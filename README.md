@@ -1,6 +1,9 @@
-# YARA-L 2.0 Guide — Google SecOps Detection Rules
+# YARA-L 2.0 Guide — Google SecOps Detection Rules (v1.1)
 
 A comprehensive, practical guide for writing YARA-L 2.0 detection rules in Google SecOps.
+
+**Version:** 1.1  
+**Review date:** 13 December 2026
 
 ## Overview
 
@@ -8,6 +11,7 @@ This guide contains **26 chapters** covering the complete YARA-L 2.0 language, w
 - **19 rule drafts** (R01–R19) — progressive examples from single-event to multi-stage detections
 - **22 searches** (S01–S22) — investigative queries for discovery and debugging
 - **20 practice questions** — hands-on exercises with answer key
+- **metrics.* deep-dive** — 175+ lines covering function anatomy, DNS/network examples, dimension tables, and skepticism
 
 ## Contents
 
@@ -76,7 +80,7 @@ See the [Common Detection Patterns](YARA-L.md#common-detection-patterns) section
 
 ## License
 
-Internal reference guide. Verify all rules in your own environment before enabling in production.
+MIT — Use freely for learning, teaching, and reference.
 
 ---
 
