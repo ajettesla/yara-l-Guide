@@ -2685,6 +2685,557 @@ Use the same path, result and single-change checks as R12. A write at 10:06 foll
 **Read further**  
 [Get started with YARA-L](https://docs.cloud.google.com/chronicle/docs/yara-l/getting-started) · [Events section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/events-syntax) · [Correlate data using outer joins](https://docs.cloud.google.com/chronicle/docs/investigation/outer-joins) · [Functions](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) · [Use aggregations in YARA-L queries](https://docs.cloud.google.com/chronicle/docs/investigation/use-aggregations-in-yaral-detection-rules) · [Repeated fields](https://docs.cloud.google.com/chronicle/docs/yara-l/repeated-fields) · [Create multi-stage queries](https://docs.cloud.google.com/chronicle/docs/investigation/multi-stage-yaral) · [Unified Data Model field list](https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list) · [UDM usage guide](https://docs.cloud.google.com/chronicle/docs/unified-data-model/udm-usage) · [Collect Google Cloud Audit Logs](https://docs.cloud.google.com/chronicle/docs/ingestion/default-parsers/gcp-cloudaudit) · [Public access prevention](https://docs.cloud.google.com/storage/docs/public-access-prevention)
 
+## Common Detection Patterns (Cross-Platform)
+
+This section documents detection patterns that appear across **YARA-L**, **CQL** and **SPL**. Each pattern shows the YARA-L form first, then notes how the same logic translates to CQL and SPL. Use these as starting points — replace field names, values and thresholds with your own environment's data.
+
+---
+
+### Pattern 1 · Allowlist / Denylist Filtering
+
+Use a maintained reference list or data table to drop known-good events or flag known-bad ones. This is the most common way to "drop things from a list" during detection.
+
+**YARA-L**
+
+```yaral
+rule Denylist_IPs_And_Allowlist_ServiceAccounts {
+  meta:
+    author = "Detection Lab"
+    description = "Flag connections to denylisted IPs, excluding allowlisted service accounts."
+    severity = "MEDIUM"
+
+  events:
+    $e.metadata.event_type = "NETWORK_CONNECTION"
+    $e.principal.ip != ""
+
+    # Denylist: known-bad IPs (inline for small sets)
+    not re.regex($e.principal.ip, `^(10\.0\.1\.10|10\.0\.1\.11|10\.0\.1\.12)$`)
+
+    # Allowlist: reference list of known-good service accounts
+    not($e.principal.user.userid in %svc_accounts)
+
+    $e.principal.hostname != ""
+
+  match:
+    $e.principal.ip over 10m
+
+  outcome:
+    $hit_ips = array_distinct($e.principal.ip)
+    $hit_users = array_distinct($e.principal.user.userid)
+
+  condition:
+    $e
+}
+```
+
+**CQL equivalent** — use `match()` with a lookup file, or inline `in()`:
+
+```cql
+# Denylist: inline IP set
+not(src_ip in ["10.0.1.10", "10.0.1.11", "10.0.1.12"])
+
+# Allowlist: reference list via match()
+match(file="svc_accounts.csv", column="account", field=User, strict=false)
+| not(isnull(account))
+```
+
+**SPL equivalent** — use `inputlookup` or `lookup`:
+
+```spl
+# Denylist: inline negated match
+| where NOT match(src_ip, "^(10\.0\.1\.10|10\.0\.1\.11|10\.0\.1\.12)$")
+
+# Allowlist: lookup drops known-good
+| lookup svc_accounts.csv account OUTPUT found
+| where isnull(found)
+```
+
+**When to use**: Small denylists inline; large or frequently-changing lists in a reference list/table.
+
+---
+
+### Pattern 2 · IOC Matching (Threat Intelligence)
+
+Match event fields against threat-intel indicators (IPs, domains, file hashes, URLs).
+
+**YARA-L**
+
+```yaral
+events:
+  $e.metadata.event_type = "NETWORK_CONNECTION"
+  $e.target.ip != ""
+  $e.target.ip in %threat_intel_ips
+
+outcome:
+  $ioc_type = "malicious_ip"
+  $ioc_source = "threat_intel_v1"
+
+condition:
+  $e
+```
+
+**CQL equivalent**
+
+```cql
+match(file="ioc_feed.csv", column="indicator", field=RemoteAddressIP4, include=["threat_type", "confidence"], strict=false)
+| not(isnull(threat_type))
+```
+
+**SPL equivalent**
+
+```spl
+| lookup ioc_feed.csv indicator AS dest_ip OUTPUT threat_type, confidence
+| where isnull(threat_type) == false
+```
+
+**When to use**: When you have an external threat-feed file or reference list to match against.
+
+---
+
+### Pattern 3 · Time Series Graphs & Charts
+
+Plot event counts over time buckets. The chart type (line, bar, area) is chosen in the UI; the query returns one row per time bucket.
+
+**YARA-L Search**
+
+```search
+metadata.event_type = "USER_LOGIN"
+security_result.action = "FAIL"
+$user = target.user.userid
+$user != ""
+
+match:
+  $user by 5m
+
+outcome:
+  $failures = count_distinct(metadata.id)
+
+order:
+  window_start asc
+```
+
+*Choose a line chart: horizontal axis = time bucket, height = `$failures`, separate lines = `$user`.*
+
+**CQL equivalent**
+
+```cql
+#event_simpleName=UserLogon
+| action="failure"
+| timeChart(span=5m, function=count(), series=User, timezone=UTC)
+```
+
+**SPL equivalent**
+
+```spl
+index=auth EventCode=4625
+| bin _time span=5m
+| stats count() AS failures BY _time, user
+| sort 0 _time
+```
+
+*SPL2 equivalent:*
+
+```spl2
+FROM auth
+WHERE EventCode=4625
+| bin _time span=5m
+| stats count() AS failures BY _time, user
+| ORDER BY _time
+```
+
+**When to use**: Dashboards, trend analysis, spotting spikes over time.
+
+---
+
+### Pattern 4 · Threshold / Burst Detection
+
+Fire when N or more events of a type occur within a time window, grouped by a key.
+
+**YARA-L rule**
+
+```yaral
+rule BruteForce_Burst {
+  meta:
+    author = "Detection Lab"
+    description = "5 or more login failures from one account in 10 minutes."
+    severity = "HIGH"
+
+  events:
+    $e.metadata.event_type = "USER_LOGIN"
+    $e.security_result.action = "FAIL"
+    $user = $e.target.user.userid
+    $user != ""
+
+  match:
+    $user over 10m
+
+  outcome:
+    $fail_count = count_distinct($e.metadata.id)
+
+  condition:
+    $fail_count >= 5
+}
+```
+
+**CQL equivalent**
+
+```cql
+#event_simpleName=UserLogon
+| action="failure"
+| groupBy([User], function=[count(as=failures)], limit=10000)
+| failures >= 5
+```
+
+**SPL equivalent**
+
+```spl
+index=auth EventCode=4625
+| stats count() AS failures BY user
+| where failures >= 5
+```
+
+*Time-bounded SPL:*
+
+```spl
+index=auth EventCode=4625
+| bin _time span=10m
+| stats count() AS failures BY _time, user
+| where failures >= 5
+```
+
+**When to use**: Brute force, password spray, rapid repeated actions.
+
+---
+
+### Pattern 5 · Sequence / Correlation (A then B)
+
+Detect when event A happens, followed by event B, linked by a shared key within a time window.
+
+**YARA-L rule**
+
+```yaral
+rule Write_Then_Broad_Grant {
+  meta:
+    author = "Detection Lab"
+    description = "Cloud Storage object write followed by broad viewer grant within 30 minutes."
+    severity = "HIGH"
+
+  events:
+    $write.metadata.log_type = "GCP_CLOUDAUDIT"
+    $write.metadata.product_event_type = "storage.objects.create"
+    $write.security_result.action = "ALLOW"
+    re.capture($write.target.resource.name, `^(projects/[^/]+/buckets/[^/]+)/objects/.+`) = $bucket_path
+
+    $grant.metadata.log_type = "GCP_CLOUDAUDIT"
+    $grant.metadata.product_event_type = "storage.buckets.setIamPolicy"
+    $grant.security_result.action = "ALLOW"
+    $grant.target.resource.name = $bucket_path
+    $bucket_path != ""
+    $grant.target.resource.attribute.labels["ser_binding_deltas_member"] = /^(allUsers|allAuthenticatedUsers)$/
+    $write.metadata.event_timestamp.seconds < $grant.metadata.event_timestamp.seconds
+
+  match:
+    $bucket_path over 30m after $write
+
+  outcome:
+    $object_names = array_distinct($write.target.resource.name)
+    $writers = array_distinct($write.principal.user.email_addresses)
+    $grantors = array_distinct($grant.principal.user.email_addresses)
+
+  condition:
+    $write and $grant
+}
+```
+
+**CQL equivalent**
+
+```cql
+defineTable(name="writes", query={
+  #event_simpleName=GCS_ObjectCreate
+  | select([bucket_path, user, @timestamp])
+})
+
+#event_simpleName=GCS_SetIamPolicy
+| match(table="writes", field=bucket_path, column=bucket_path, include=[user, @timestamp], strict=false)
+| @timestamp > _join_@timestamp
+| @timestamp - _join_@timestamp <= 1800000  # 30 minutes in ms
+```
+
+**SPL equivalent**
+
+```spl
+(index="gcaudit" "storage.objects.create")
+OR (index="gcaudit" "storage.buckets.setIamPolicy" (member=allUsers OR member=allAuthenticatedUsers))
+| transaction bucket_path maxspan=30m startswith="storage.objects.create" endswith="storage.buckets.setIamPolicy"
+| where duration > 0
+```
+
+**When to use**: Process chains, write-then-grant, login-then-escalation, download-then-delete.
+
+---
+
+### Pattern 6 · Baseline / Anomaly Detection
+
+Compare current activity to a historical baseline (average, median, percentiles) and flag significant deviation.
+
+**YARA-L** — use `metrics.*` functions in Search or `window.*` in rules:
+
+```search
+metadata.event_type = "USER_LOGIN"
+$user = target.user.userid
+$user != ""
+
+match:
+  $user by 1h
+
+outcome:
+  $hourly_count = count_distinct(metadata.id)
+
+# Then compare $hourly_count to metrics.auth_attempts_success in a second stage
+```
+
+**CQL equivalent**
+
+```cql
+#event_simpleName=UserLogon
+| timeChart(span=1h, function=count(), series=User)
+| streamstats window=7 avg(count) AS baseline_avg
+| count > (baseline_avg * 2)
+```
+
+**SPL equivalent**
+
+```spl
+index=auth EventCode=4625
+| bin _time span=1h
+| stats count() AS hourly_count BY _time, user
+| eventstats avg(hourly_count) AS baseline_avg BY user
+| where hourly_count > (baseline_avg * 2)
+```
+
+**When to use**: Unusual volume, off-hours activity, deviation from a user's normal baseline.
+
+---
+
+### Pattern 7 · Geolocation & IP Intelligence
+
+Enrich IP fields with geo/ASN context and flag connections from unexpected countries or networks.
+
+**YARA-L**
+
+```yaral
+events:
+  $e.metadata.event_type = "NETWORK_CONNECTION"
+  $e.principal.ip != ""
+  net.ip_in_range_cidr($e.principal.ip, "10.0.0.0/8") == false  # exclude internal
+  # Geo check would come from enriched UDM fields or a reference list
+  not($e.principal.ip in %allowed_countries_ips)
+
+outcome:
+  $geo_risk = "external_non_allowed"
+
+condition:
+  $e
+```
+
+**CQL equivalent**
+
+```cql
+#event_simpleName=NetworkConnectIP4
+| ipLocation(RemoteAddressIP4)
+| not(cidr(RemoteAddressIP4, subnet=["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"]))
+| Country != "US" and Country != "CA"
+```
+
+**SPL equivalent**
+
+```spl
+index=network
+| lookup geo_ips.csv ip AS dest_ip OUTPUT country, asn
+| where NOT cidrmatch("10.0.0.0/8,172.16.0.0/12,192.168.0.0/16", dest_ip)
+| where NOT country IN ("US", "CA")
+```
+
+**When to use**: Impossible travel, connections from unexpected countries, unknown ASNs.
+
+---
+
+### Pattern 8 · Process Lineage (Parent-Child Tree)
+
+Trace a process tree: parent launched child, possibly across multiple hops.
+
+**YARA-L rule**
+
+```yaral
+rule Process_Tree_Parent_Child {
+  meta:
+    author = "Detection Lab"
+    description = "Link parent process launch to child process launch on same host."
+    severity = "INFO"
+
+  events:
+    $parent.metadata.event_type = "PROCESS_LAUNCH"
+    $child.metadata.event_type = "PROCESS_LAUNCH"
+    $parent.principal.hostname = $host
+    $child.principal.hostname = $host
+    $parent.target.process.product_specific_process_id = $ppid
+    $child.principal.process.product_specific_process_id = $ppid
+    $host != ""
+    $ppid != ""
+    $parent.metadata.event_timestamp.seconds < $child.metadata.event_timestamp.seconds
+
+  match:
+    $host, $ppid over 10m
+
+  outcome:
+    $parent_paths = array_distinct($parent.target.process.file.full_path)
+    $child_paths = array_distinct($child.target.process.file.full_path)
+
+  condition:
+    $parent and $child
+}
+```
+
+**CQL equivalent**
+
+```cql
+#event_simpleName=ProcessRollup2
+| selfJoinFilter(
+  field=ProcessId,
+  where=[
+    { #event_simpleName=ProcessRollup2 | ParentProcessId=* },
+    { #event_simpleName=ProcessRollup2 }
+  ],
+  include=[ImageFileName, CommandLine, User, ParentProcessId, @timestamp]
+)
+```
+
+**SPL equivalent**
+
+```spl
+index=endpoint EventCode=1 OR EventCode=3
+| autoregress process_name AS parent_name, parent_pid AS parent_pid
+| where parent_pid = ProcessId
+| stats values(child_process) BY parent_process
+```
+
+**When to use**: Living-off-the-land, process injection, suspicious parent-child pairs.
+
+---
+
+### Pattern 9 · Lateral Movement
+
+Detect an account authenticating to an unusual host, or using an unusual auth method.
+
+**YARA-L**
+
+```yaral
+events:
+  $e.metadata.event_type = "USER_LOGIN"
+  $e.security_result.action = "ALLOW"
+  $user = $e.target.user.userid
+  $host = $e.target.resource.name
+  $user != ""
+  $host != ""
+
+  # Baselined host list per user — flag hosts never seen before for this user
+  not($host in %user_baseline_hosts[$user])
+
+match:
+  $user over 7d
+
+outcome:
+  $new_hosts = array_distinct($host)
+
+condition:
+  $e
+```
+
+**CQL equivalent**
+
+```cql
+#event_simpleName=UserLogon
+| action="success"
+| defineTable(name="user_host_baseline", query={
+  #event_simpleName=UserLogon
+  | groupBy([User, ComputerName], function=count())
+})
+| match(table="user_host_baseline", field=[User, ComputerName], column=[User, ComputerName], strict=false)
+| isnull(_join_User)
+```
+
+**SPL equivalent**
+
+```spl
+index=auth EventCode=4624
+| stats values(dest) AS hosts BY user
+| lookup user_host_baseline.csv user OUTPUT baseline_hosts
+| where mvcount(mvfilter(isnull(match(baseline_hosts, dest)))) > 0
+```
+
+**When to use**: Pass-the-hash, RDP to new server, SSH jump hosts, unusual remote logon.
+
+---
+
+### Pattern 10 · Data Exfiltration
+
+Detect large outbound data transfers or unusual upload volume.
+
+**YARA-L** — use `metrics.network_bytes_outbound` or count distinct destination IPs:
+
+```search
+metadata.event_type = "NETWORK_CONNECTION"
+$e.principal.ip != ""
+$e.target.ip != ""
+
+match:
+  $e.principal.user.userid by 1h
+
+outcome:
+  $outbound_bytes = sum($e.network.sent_bytes)
+  $distinct_dests = count_distinct($e.target.ip)
+
+# Then condition or alert on $outbound_bytes exceeding baseline
+```
+
+**CQL equivalent**
+
+```cql
+#event_simpleName=NetworkConnectIP4
+| timeChart(span=1h, function=sum(BytesOut), series=User)
+| sum > (baseline_avg * 5)
+```
+
+**SPL equivalent**
+
+```spl
+index=network (action=allow OR action=success)
+| stats sum(bytes_out) AS total_out, values(dest) AS dests BY user, _time
+| where total_out > 10000000  # 10 MB threshold
+| sort 0 -total_out
+```
+
+**When to use**: Large uploads, unusual external destinations, data staging before exfil.
+
+---
+
+### Pattern Selection Guide
+
+| What you want to detect | Best pattern | YARA-L tool | CQL tool | SPL tool |
+|---|---|---|---|---|
+| Block known-bad / allow known-good | Pattern 1 (List) | `%list`, `in %list` | `match(file=...)` | `lookup`, `inputlookup` |
+| Match threat-intel indicators | Pattern 2 (IOC) | `%list`, `in %list` | `match()` | `lookup` |
+| Chart counts over time | Pattern 3 (Graph) | `match: $k by 5m` | `timeChart()` | `bin` + `stats` + `timechart` |
+| N events in window | Pattern 4 (Threshold) | `match: $k over 10m` + `#e >= N` | `groupBy()` + count | `stats count() BY key` |
+| A then B sequence | Pattern 5 (Sequence) | `match: $k over Xm after $a` | `defineTable()` + `match()` | `transaction` |
+| Deviate from baseline | Pattern 6 (Baseline) | `metrics.*` / `window.*` | `streamstats` + `eventstats` | `eventstats` + `where` |
+| Geo / IP reputation | Pattern 7 (Geo) | `net.ip_in_range_cidr` | `ipLocation()` | `lookup` + `cidrmatch` |
+| Process parent-child | Pattern 8 (Lineage) | Separate event roles + keys | `selfJoinFilter()` | `autoregress` + `streamstats` |
+| Unusual host for user | Pattern 9 (Lateral) | Reference list per user | `defineTable()` + `match()` | `lookup` + `stats values()` |
+| Large outbound transfer | Pattern 10 (Exfil) | `sum()` outcome / `metrics.*` | `timeChart(sum(...))` | `stats sum()` + `where` |
+
+**Cross-platform note**: All three platforms support the same detection logic; the syntax differs. Start from the investigation question (what key, what time window, what threshold), then pick the pattern and translate to your platform's syntax.
+
 <a id="c24"></a>
 
 ## 24 · Practice and answer key
