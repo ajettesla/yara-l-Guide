@@ -62,6 +62,18 @@ cat YARA-L.md
 - [UDM Field List](https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list)
 - [YARA-L 2.0 Examples](https://docs.cloud.google.com/chronicle/docs/yara-l/yara-l-2-0-examples)
 
+## Sister Repositories
+
+This guide is part of a three-repo detection-language series:
+
+| Repository | Language | Platform | Best for |
+|------------|----------|----------|----------|
+| [ajettesla/CQL](https://github.com/ajettesla/CQL) | CrowdStrike CQL | Falcon LogScale | Tag-filter queries, threat hunting, MITRE ATT&CK patterns |
+| [ajettesla/Spl](https://github.com/ajettesla/Spl) | Splunk SPL/SPL2 | Splunk Enterprise/Cloud | Command classification, SPL2 pipelines, SOC detections |
+| [ajettesla/yara-l-Guide](https://github.com/ajettesla/yara-l-Guide) | YARA-L 2.0 | Google SecOps | Detection rules, match/outcome/condition sections |
+
+See the [Common Detection Patterns](YARA-L.md#common-detection-patterns) section in this guide for side-by-side CQL / SPL / YARA-L translations of the same detection logic.
+
 ## License
 
 Internal reference guide. Verify all rules in your own environment before enabling in production.

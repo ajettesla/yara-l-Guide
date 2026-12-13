@@ -3236,6 +3236,25 @@ index=network (action=allow OR action=success)
 
 **Cross-platform note**: All three platforms support the same detection logic; the syntax differs. Start from the investigation question (what key, what time window, what threshold), then pick the pattern and translate to your platform's syntax.
 
+## MITRE ATT&CK Mapping — YARA-L Detection Techniques
+
+Map YARA-L detection rules to MITRE ATT&CK Enterprise techniques. Use this table when authoring `meta.attack_technique` values or when reviewing rule coverage.
+
+| ATT&CK Technique | ID | Detection Approach | YARA-L Pattern | Example Rule |
+|------------------|-----|--------------------|----------------|--------------|
+| Brute Force | T1110 | Multiple failed logons from one account | `match: $user over 10m` + `#fail >= 5` | R01 |
+| Password Spraying | T1110.003 | Few failures across many accounts | `match: $ip over 10m` + `#user >= 5` | R02 |
+| Valid Accounts | T1078 | Logon from unusual host or time | `not($host in %user_baseline_hosts[$user])` | Custom |
+| Account Discovery | T1087 | Enumeration of user accounts | `metadata.event_type = "USER_DISCOVERY"` | Custom |
+| Process Injection | T1055 | Unusual parent-child process | Separate `$parent`/`$child` roles over PID | R05 |
+| Command and Scripting Interpreter | T1059 | PowerShell with encoded commands | `re.regex($cmd, `(?i)-enc\s+\w+`)` | Custom |
+| Data from Cloud Storage | T1530 | Object download followed by deletion | `$download` then `$delete` on same object | R12 |
+| Cloud Account Access | T1078.004 | Console login from new IP | `$ip != %known_ips[$user]` | Custom |
+| Impair Defenses | T1562 | Disable or modify security tools | `security_result.action = "MODIFY"` on policy | Custom |
+| Exfiltration Over Cloud Storage | T1567.002 | Large outbound object upload | `sum($e.network.sent_bytes)` over time bucket | S20 |
+
+**How to use**: Set `meta.attack_technique = "T1110"` in your rule's `meta` section, and add `meta.attack_tactic = "credential-access"` when applicable. Verify the technique ID against [MITRE ATT&CK](https://attack.mitre.org/) before publishing.
+
 <a id="c24"></a>
 
 ## 24 · Practice and answer key
@@ -3471,7 +3490,7 @@ The tables cover the 71 headings on Google’s main YARA-L functions page at the
 
 - Primary Google pages were used for syntax, window support, join behavior, data types, known issues and rule testing.
 - The Chronicle community example supplied an independent check on placing ordered time comparisons alongside identity links. Sigma’s ordered example helped distinguish event count from event order. Neither was imported as a template.
-- The first 47 checks passed on invented records in the local practice model. The additional checks cover patterns, sample values, grouping, sorting and the hand-calculated daily examples. See `lab/advanced_results.txt` for the individual checks. It tests reasoning about keys, ordering, time and counts. It does not load YARA-L or contact a tenant [your organization’s SecOps environment]. Source mappings, syntax acceptance, production timing, existing rule overlap and alert routing remain unverified.
+- The first 47 checks passed on invented records in the local practice model. The additional checks cover patterns, sample values, grouping, sorting and the hand-calculated daily examples. See [Chapter 24 · Practice and answer key](#c24) for the individual exercises. It tests reasoning about keys, ordering, time and counts. It does not load YARA-L or contact a tenant [your organization’s SecOps environment]. Source mappings, syntax acceptance, production timing, existing rule overlap and alert routing remain unverified.
 
 ### When references differ
 
@@ -3564,3 +3583,52 @@ The links below are grouped by the task they help with. The page titles lead to 
 - [Google community • grouping and outcomes](https://security.googlecloudcommunity.com/tuesday-s-tip-of-the-week-93/tuesday-s-tip-of-the-week-match-windows-and-outcomes-controlling-when-and-what-your-rules-report-8049)
 
 **Version note.** Recheck preview features, function support, parser mappings and scheduling before reusing these examples with new data. Last guide review on 12 December 2026.
+
+## Glossary
+
+| Term | Meaning |
+|------|---------|
+| **Placeholder** | A reusable name for a value taken from an event field (e.g., `$user`, `$ip`) |
+| **Event variable** | A name for a set of candidate events (e.g., `$e`, `$write`, `$grant`) |
+| **Match key** | The value used to connect or group related records |
+| **Outcome** | A calculated or returned value from a rule or search |
+| **Condition** | The final test that decides whether a detection fires |
+| **Suppression key** | The field(s) that determine whether findings are treated as repeats |
+| **Window** | A time bucket or sliding period used to group events (`by`, `over`, `before`, `after`) |
+| **Cardinality** | The number of distinct values in a field or group |
+| **IOC** | Indicator of Compromise — a known-bad IP, domain, hash, or URL |
+| **ATT&CK** | MITRE Adversarial Tactics, Techniques & Common Knowledge — a framework for categorizing adversary behavior |
+| **UDM** | Unified Data Model — Google SecOps' common field structure |
+
+## Contributing
+
+This is a community learning guide. Issues and pull requests are welcome for:
+
+- New detection patterns with working examples
+- Corrections to YARA-L syntax or function references
+- Additional MITRE ATT&CK technique mappings
+- Improved explanations or clearer examples
+- Cross-platform translations (CQL / SPL → YARA-L)
+
+**Contribution requirements:**
+
+1. Provide a reproducible example (tested against Google SecOps where possible)
+2. Identify the product and version (Google SecOps / Chronicle, YARA-L 2.0)
+3. Show expected output or behavior
+4. Cite the official Google documentation supporting the claim
+
+**Official documentation is the authority.** Community examples are useful for learning patterns but must not override current product documentation.
+
+## Version History
+
+| Version | Date | Changes |
+|---------|------|---------|
+| 1.0 | 12 December 2026 | Initial release: 26 chapters, 19 rule drafts, 22 searches, 20 practice questions |
+| 1.1 | 13 December 2026 | Removed CQL references (standalone guide); added Parts taxonomy + chapter type tags; added inline regex syntax and negation-with-regex patterns; added Common Detection Patterns section (10 patterns with CQL/SPL translations); added MITRE ATT&CK mapping; added glossary, contributing guide, version history, file inventory |
+
+## File Inventory
+
+| File | Purpose |
+|------|---------|
+| `README.md` | Overview, contents by Part + Type, prerequisites, related resources, sister repos |
+| `YARA-L.md` | Complete 26-chapter YARA-L 2.0 guide including Common Detection Patterns, MITRE ATT&CK mapping, glossary, and reference tables |
