@@ -4063,10 +4063,13 @@ This is a community learning guide. Issues and pull requests are welcome for:
 
 | Frequency | Use Case | Considerations |
 |-----------|----------|----------------|
-| Every 1 minute | Critical real-time detections | High resource usage |
-| Every 5 minutes | Most detection rules | Good balance |
-| Every 15 minutes | Less critical detections | Lower resource usage |
+| Every 5 minutes | Critical real-time detections | Highest frequency, most resource usage |
+| Every 15 minutes | Most detection rules | Good balance for most detections |
+| Every 30 minutes | Less critical detections | Lower resource usage |
 | Every hour | Historical/daily detections | Lowest resource usage |
+| Every 4 hours | Historical data, batch detections | Lowest resource usage |
+
+**Skepticism:** Google SecOps does not support 1-minute rule frequency. The minimum scheduling interval is typically 5 minutes. More frequent = faster detection but higher cost. Less frequent = cheaper but slower detection. Match frequency to the detection's urgency and your account's quota limits.
 
 **Skepticism:** More frequent = faster detection but higher cost. Less frequent = cheaper but slower detection. Match frequency to the detection's urgency.
 
@@ -4112,10 +4115,10 @@ This is a community learning guide. Issues and pull requests are welcome for:
 
 | Limit | Description | Typical Value |
 |-------|-------------|---------------|
-| Concurrent rules | Rules running at once | Varies by tier |
-| Rule run frequency | How often a rule runs | Varies by tier |
-| Rule lookback | How far back a rule can look | Varies by tier |
-| Alert volume | Alerts per rule per day | Varies by tier |
+| Concurrent rules | Rules running at once | Typically 50-100, varies by tier |
+| Rule run frequency | How often a rule runs | Minimum 5 minutes, varies by tier |
+| Rule lookback | How far back a rule can look | Typically up to 30 days |
+| Alert volume | Alerts per rule per day | Typically 10,000+, varies by tier |
 
 **Skepticism:** Quota exhaustion delays or rejects rules. Monitor rule usage and tier limits.
 
@@ -4163,13 +4166,22 @@ Curated detections are pre-built YARA-L rules provided by Google's security rese
 
 ## 28.3 Rule Exclusions
 
-Rule exclusions let you suppress specific detections without disabling the entire rule:
+Rule exclusions let you suppress specific detections without disabling the entire rule. Exclusions are configured in the Google SecOps Rules Editor, not in YARA-L rule syntax. When you exclude a detection, matching events are still evaluated by the rule but do not produce alerts.
+
+**How to use rule exclusions:**
+
+1. Open your rule in the Rules Editor
+2. Click "Add exclusion" or "Exclusion"
+3. Specify which fields and values should be excluded from triggering alerts
+4. Save the exclusion
+
+**Example scenario:** Your rule detects login failures from any IP, but you want to exclude known-good service accounts:
 
 ```yaral
-rule Learn_ExclusionExample {
+rule Learn_BruteForce_WithExclusion {
   meta:
     author = "Detection Lab"
-    description = "Exclude known-good service account"
+    description = "Detect brute force attempts, excluding known service accounts"
     severity = "MEDIUM"
 
   events:
@@ -4177,20 +4189,29 @@ rule Learn_ExclusionExample {
     $e.security_result.action = "FAIL"
     $user = $e.target.user.userid
     $user != ""
-    not($user in %svc_accounts)
 
   match:
-    $user over 10m
+    $user, $e.principal.ip over 10m
 
   outcome:
     $failures = count_distinct($e.metadata.id)
 
   condition:
-    #fail >= 5
+    $failures >= 5
 }
 ```
 
-**Skepticism:** Exclusions are a blunt instrument. Document why each exclusion exists. Review exclusions regularly — they can become outdated.
+**Exclusion configuration (in Rules Editor UI):**
+
+| Field | Value | Purpose |
+|-------|-------|---------|
+| Field | `target.user.userid` | The field to match against |
+| Operator | `in` | Match if value is in list |
+| Values | `svc-account-1, svc-account-2, svc-account-3` | Known-good service accounts |
+
+**Skepticism:** Exclusions are a blunt instrument. Document why each exclusion exists. Review exclusions regularly — they can become outdated and hide real attacks.
+
+**Reference lists vs rule exclusions:** Use reference lists (`%list`) for dynamic, frequently-changing allow/deny lists evaluated at rule evaluation time. Use rule exclusions for stable, infrequently-changing exclusions managed in the UI.
 
 ---
 
@@ -4212,7 +4233,7 @@ rule Learn_ExclusionExample {
 
 **Why this exists:** A detection that fires too often is ignored. A detection that never fires is useless. Tuning balances sensitivity with specificity.
 
-**What it is:** False-positive tuning, allowlists, threshold adjustment, testing with `createEvents()`, validating ATT&CK mappings.
+**What it is:** False-positive tuning, allowlists, threshold adjustment, testing with YARA-L Rule Editor test, validating ATT&CK mappings.
 
 **How to use it:** Test each detection against known-bad and known-good data. Tune thresholds based on your environment's baseline. Document false positives and adjust.
 
@@ -4233,7 +4254,40 @@ rule Learn_ExclusionExample {
 
 ---
 
-## 29.2 Testing with createEvents()
+## 29.2 Testing a Rule Draft
+
+**Why this exists:** A rule that compiles but doesn't match any events is useless. A rule that matches too many events creates alert fatigue. Testing before release catches both problems.
+
+**What it is:** Testing a YARA-L rule against actual or synthetic records to verify it fires when expected and stays silent when it shouldn't.
+
+**How to use it:** There are two ways to test a YARA-L rule:
+
+**1. Rule Editor Test (recommended for development)**
+Open your rule in the Rules Editor, click "Test", and provide a sample event or time range. The editor compiles and runs the rule against your data and shows whether it fires, what outcome values are produced, and any compilation errors.
+
+**2. Run against historical data (for release readiness)**
+Use "Run rule against historical data" to test the rule over a past time window. This validates the rule against real historical data before enabling it for live detection.
+
+**3. Retrohunt (for existing rules)**
+Use Retrohunt to run an existing rule over historical data to find past incidents that the rule would have caught.
+
+**Skepticism:** Testing against invented records verifies syntax and basic logic, but does not guarantee the rule will fire on real production data. Always verify with real data before enabling for live detection.
+
+---
+
+## 29.3 Testing with Rule Editor
+
+**Why this exists:** The Rules Editor test interface lets you validate rule syntax and logic without deploying to production.
+
+**What it is:** A built-in test interface in the Rules Editor that runs your rule against selected events and shows match results, outcome values, and any compilation errors.
+
+**How to use it:**
+
+1. Open your rule in the Rules Editor
+2. Click "Test" 
+3. Provide sample event data or select a time range
+4. Run the test and inspect results
+5. Check that outcomes return expected values
 
 ```yaral
 rule Learn_BruteForce_Test {
@@ -4245,8 +4299,8 @@ rule Learn_BruteForce_Test {
   events:
     $e.metadata.event_type = "USER_LOGIN"
     $e.security_result.action = "FAIL"
-    $e.target.user.userid = $user
-    $e.principal.ip = $ip
+    $user = $e.target.user.userid
+    $ip = $e.principal.ip
     $user != ""
     $ip != ""
 
@@ -4257,17 +4311,34 @@ rule Learn_BruteForce_Test {
     $failures = count_distinct($e.metadata.id)
 
   condition:
-    #fail >= 5
+    $failures >= 5
 }
 ```
 
-Test with `createEvents()` synthetic data:
+**Expected output:** The rule fires when 5 or more distinct failure events occur from the same account/IP within 10 minutes.
 
-```cql
-// Create 5 failures from one IP — should trigger
-createEvents([
-  "@timestamp=2026-09-23T10:00:00Z, metadata.event_type=USER_LOGIN, security_result.action=FAIL, target.user.userid=admin, principal.ip=10.0.1.10",
-  "@timestamp=2026-09-23T10:00:30Z, metadata.event_type=USER_LOGIN, security_result.action=FAIL, target.user.userid=admin, principal.ip=10.0.1.10",
+**Skepticism:** Testing in the editor uses invented or selected records. A rule that passes test may still miss events or fire on unexpected data in production. Always verify with historical data before enabling.
+
+---
+
+## 29.4 Testing with Historical Data
+
+**Why this exists:** Testing against historical data validates that the rule works on real production data, not just invented examples.
+
+**What it is:** Running a rule against historical data over a selected time window to verify it produces expected detections without excessive false positives.
+
+**How to use it:**
+
+1. Save your rule in the Rules Editor
+2. Click "Run rule against historical data"
+3. Select a time range (e.g., last 7 days)
+4. Review the detections produced
+5. Compare against expected results
+
+**Skepticism:** Historical testing shows what the rule *would* have caught, not what it *will* catch. Future data may differ from historical patterns.
+
+---
+
   "@timestamp=2026-09-23T10:01:00Z, metadata.event_type=USER_LOGIN, security_result.action=FAIL, target.user.userid=admin, principal.ip=10.0.1.10",
   "@timestamp=2026-09-23T10:01:30Z, metadata.event_type=USER_LOGIN, security_result.action=FAIL, target.user.userid=admin, principal.ip=10.0.1.10",
   "@timestamp=2026-09-23T10:02:00Z, metadata.event_type=USER_LOGIN, security_result.action=FAIL, target.user.userid=admin, principal.ip=10.0.1.10"
@@ -4292,7 +4363,7 @@ createEvents([
 
 ## 29.4 Detection Quality Checklist
 
-- [ ] Tested with `createEvents()` against known-bad data
+- [ ] Tested with YARA-L Rule Editor test against known-bad data
 - [ ] Tested against known-good data (no false positives)
 - [ ] Threshold tuned to environment baseline
 - [ ] ATT&CK mapping documented
@@ -4383,7 +4454,7 @@ rule Learn_WebhookAlert {
     $failures = count_distinct($e.metadata.id)
 
   condition:
-    #fail >= 5
+    $failures >= 5
 }
 ```
 
@@ -4572,7 +4643,7 @@ rule Learn_EntityRisk {
     $risk_score = if($failures >= 10, 80, if($failures >= 5, 50, 20))
 
   condition:
-    #fail >= 3
+    $failures >= 3
 }
 ```
 
@@ -4589,7 +4660,7 @@ rule Learn_EntityRisk {
 
 **What it is:** Using AI for rule drafting, with a validation checklist.
 
-**How to use it:** Ask AI to draft a rule, then verify every section against official documentation. Test with `createEvents()` before deploying.
+**How to use it:** Ask AI to draft a rule, then verify every section against official documentation. Test with YARA-L Rule Editor test before deploying.
 
 **What can go wrong:** AI can hallucinate function names, sections, or syntax. AI-generated rules may not match your environment. Always verify.
 
@@ -4620,7 +4691,7 @@ Requirements:
 - Include meta, events, match, outcome, condition sections
 - Add appropriate suppression options
 - Include severity and description
-- Test with createEvents() example
+- Test with YARA-L Rule Editor test example
 ```
 
 **Skepticism:** AI prompts produce generic rules. Adapt to your environment's field names, event types, and thresholds.
@@ -4631,7 +4702,7 @@ Requirements:
 
 1. Copy the AI-generated rule into Rules Editor
 2. Check for syntax errors
-3. Test with `createEvents()` synthetic data
+3. Test with YARA-L Rule Editor test synthetic data
 4. Test against known-good data (no false positives)
 5. Verify field names against your parser schema
 6. Adjust thresholds based on your environment
@@ -4697,7 +4768,7 @@ Requirements:
 
 | Platform | Query |
 |----------|-------|
-| **YARA-L** | `match: $user over 10m` + `condition: #fail >= 5` |
+| **YARA-L** | `match: $user over 10m` + `condition: $failures >= 5` |
 | **CQL** | `groupBy([User], function=[count(as=failures)], limit=10000) \| failures >= 5` |
 | **SPL** | `stats count() AS failures BY user \| where failures >= 5` |
 
