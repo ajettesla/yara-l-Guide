@@ -364,6 +364,26 @@ Use readable names such as `$create`, `$user` and `$failed_count` for the three 
 
 Use `=` for equality, `!=` for inequality, and `<`, `<=`, `>` or `>=` for ordered values. Use numbers for numeric fields and quoted strings for text. An **enum** [a field with a fixed list of allowed values] uses its defined value, even when written in quotes. Regular expressions [patterns for matching text] need strings.
 
+### Negation — exclude a value, or exclude missing too
+
+| Pattern | Meaning | When the field is missing |
+|---------|---------|--------------------------|
+| `$field != "admin"` | Field exists AND is not "admin" | Excluded (no match) |
+| `not($field = "admin")` | NOT (field equals "admin") | Included (match) |
+| `$field = ""` | Field is empty text | Included (match) |
+| `$field != ""` | Field has any non-empty value | Excluded (no match) |
+
+```fragment
+# Keep events where user exists but is not "admin"
+$e.target.user.userid != ""
+
+# Keep events where user is anything except "admin" — including events with no user field at all
+not($e.target.user.userid = "admin")
+
+# Keep events that have a hostname field at all (any non-empty value)
+$e.principal.hostname != ""
+```
+
 > **Reference:** [Expressions, operators, and other constructs](https://docs.cloud.google.com/chronicle/docs/yara-l/expressions) · [UDM resource types](https://docs.cloud.google.com/chronicle/docs/reference/rest/v1alpha/Noun)
 
 ```fragment
@@ -487,6 +507,12 @@ Use a text field. In a rule, the expression itself is a test. In Search you can 
 
 ```fragment
 re.regex($e.target.hostname, `^api-[0-9]+\.lab\.example$`) nocase
+```
+
+Inline regex on a field comparison (same test, shorter form):
+
+```fragment
+$e.target.hostname = //^api-[0-9]+\.lab\.example$//
 ```
 
 `API-7.lab.example` passes. `api-7.lab.example.other` fails because the pattern must reach the end of the field. Remove both anchors [the start and end markers] and a match inside a longer value is enough. A literal prefix may be easier to express as `strings.starts_with($e.target.hostname, "api-")` if the case is already consistent.
