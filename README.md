@@ -11,34 +11,36 @@ This guide contains **26 chapters** covering the complete YARA-L 2.0 language, w
 
 ## Contents
 
-| Chapter | Topic |
-|---------|-------|
-| 01 | Start with a question — frame the detection before writing |
-| 02 | Read the event before writing the rule — UDM fields, timestamps |
-| 03 | `meta` — describe the rule (author, description, severity, ATT&CK) |
-| 04 | `events` — filter, bind placeholders, join event roles |
-| 05 | `re.*` — regex test, capture, capture_all, replace |
-| 06 | Strings, arrays, maps — text cleaning, repeated fields, map lookups |
-| 07 | `match` — grouping keys, time buckets (`by`), windows (`over`, `before`, `after`) |
-| 08 | `outcome` — reuse values, calculate statistics, return evidence |
-| 09 | `condition` — final test for detection (`#e >= 5`, etc.) |
-| 10 | `options` — empty keys, duplicate suppression |
-| 11 | Search — `dedup`, `order`, `limit`, `select`/`unselect` |
-| 12 | Worked example — login failures to sorted table |
-| 13 | `metrics.*` — time bins, historical statistics |
-| 14 | Thresholds and distinct counts |
-| 15 | Join records on the right value |
-| 16 | Require a strict event sequence |
-| 17 | Detect an expected event that never appears |
-| 18 | Lists, tables, and entity context |
-| 19 | Cloud Storage case study |
-| 20 | Searches, charts, and multiple stages |
-| 21 | Use history or earlier detections |
-| 22 | Debug, test, and release |
-| 23 | YARA-L reference — common patterns and translations |
-| 24 | Practice and answer key |
-| 25 | Function index |
-| 26 | Sources and verification notes |
+Chapter types: **Concept** = ideas/decisions · **Procedure** = steps to write · **Worked Example** = end-to-end walkthrough · **Case Study** = realistic scenario · **Reference** = look-up tables · **Practice** = exercises with answers.
+
+| Part | Chapter | Topic | Type |
+|------|---------|-------|------|
+| **I · Foundations** | 01 | Start with a question — frame the detection before writing | Concept · Procedure |
+| | 02 | Read the event before writing the rule — UDM fields, timestamps | Concept |
+| **II · Rule sections** | 03 | `meta` — describe the rule (author, description, severity, ATT&CK) | Procedure |
+| | 04 | `events` — filter, bind placeholders, join event roles | Procedure |
+| | 05 | `re.*` — regex test, capture, capture_all, replace | Procedure |
+| | 06 | Strings, arrays, maps — text cleaning, repeated fields, map lookups | Procedure |
+| | 07 | `match` — grouping keys, time buckets (`by`), windows (`over`, `before`, `after`) | Procedure |
+| | 08 | `outcome` — reuse values, calculate statistics, return evidence | Procedure |
+| | 09 | `condition` — final test for detection (`#e >= 5`, etc.) | Procedure |
+| | 10 | `options` — empty keys, duplicate suppression | Procedure |
+| **III · Search operations** | 11 | Search — `dedup`, `order`, `limit`, `select`/`unselect` | Procedure |
+| | 12 | Worked example — login failures to sorted table | Worked Example |
+| **IV · Advanced detection patterns** | 13 | `metrics.*` — time bins, historical statistics | Procedure |
+| | 14 | Thresholds and distinct counts | Concept · Procedure |
+| | 15 | Join records on the right value | Procedure |
+| | 16 | Require a strict event sequence | Procedure |
+| | 17 | Detect an expected event that never appears | Procedure |
+| | 18 | Lists, tables, and entity context | Concept · Procedure |
+| | 19 | Cloud Storage case study | Case Study |
+| **V · Searches, charts and history** | 20 | Searches, charts, and multiple stages | Procedure |
+| | 21 | Use history or earlier detections | Procedure |
+| **VI · Lifecycle** | 22 | Debug, test, and release | Procedure |
+| **VII · Reference and practice** | 23 | YARA-L reference — common patterns and translations | Reference |
+| | 24 | Practice and answer key | Practice |
+| | 25 | Function index | Reference |
+| | 26 | Sources and verification notes | Reference |
 
 ## Quick Start
 

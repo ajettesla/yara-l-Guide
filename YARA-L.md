@@ -26,36 +26,75 @@
 
 ## Contents
 
-- [01 · Start with a question](#c01)
-- [02 · Read the event before writing the rule](#c02)
-- [03 · meta · Describe the rule](#c03)
-- [04 · events · Filter, bind and join](#c04)
-- [05 · re.* · Test, capture and replace](#c05)
-- [06 · Strings, arrays and maps](#c06)
-- [07 · match · Keys, time buckets and windows](#c07)
-- [08 · outcome · Reuse values and calculate statistics](#c08)
-- [09 · condition · Decide which groups qualify](#c09)
-- [10 · options · Empty keys and repeat findings](#c10)
-- [11 · Search · Dedup, order, limit and select](#c11)
-- [12 · Worked example · From login to sorted table](#c12)
-- [13 · metrics.* · Time bins and historical statistics](#c13)
-- [14 · Thresholds and distinct counts](#c14)
-- [15 · Join records on the right value](#c15)
-- [16 · Require a strict event sequence](#c16)
-- [17 · Detect an expected event that never appears](#c17)
-- [18 · Lists, tables and entity context](#c18)
-- [19 · Cloud Storage case study](#c19)
-- [20 · Searches, charts and multiple stages](#c20)
-- [21 · Use history or earlier detections](#c21)
-- [22 · Debug, test and release](#c22)
-- [23 · YARA-L reference — common patterns](#c23)
-- [24 · Practice and answer key](#c24)
-- [25 · Function index](#c25)
-- [26 · Sources and verification notes](#c26)
+### How this guide is organized
+
+Each chapter carries a **type tag** so you can browse by purpose, not just number:
+
+| Tag | Meaning |
+|-----|---------|
+| **Concept** | Ideas and decisions to make before you write a rule |
+| **Procedure** | Steps to write a rule or query |
+| **Worked Example** | A complete end-to-end walkthrough |
+| **Case Study** | A realistic scenario from start to finish |
+| **Reference** | Look-up tables you consult while working |
+| **Practice** | Exercises with an answer key |
+
+---
+
+### Part I — Foundations
+
+- [01 · Start with a question](#c01) [Concept · Procedure]
+- [02 · Read the event before writing the rule](#c02) [Concept]
+
+### Part II — Rule sections (`meta` → `options`)
+
+- [03 · meta · Describe the rule](#c03) [Procedure]
+- [04 · events · Filter, bind and join](#c04) [Procedure]
+- [05 · re.* · Test, capture and replace](#c05) [Procedure]
+- [06 · Strings, arrays and maps](#c06) [Procedure]
+- [07 · match · Keys, time buckets and windows](#c07) [Procedure]
+- [08 · outcome · Reuse values and calculate statistics](#c08) [Procedure]
+- [09 · condition · Decide which groups qualify](#c09) [Procedure]
+- [10 · options · Empty keys and repeat findings](#c10) [Procedure]
+
+### Part III — Search operations
+
+- [11 · Search · Dedup, order, limit and select](#c11) [Procedure]
+- [12 · Worked example · From login to sorted table](#c12) [Worked Example]
+
+### Part IV — Advanced detection patterns
+
+- [13 · metrics.* · Time bins and historical statistics](#c13) [Procedure]
+- [14 · Thresholds and distinct counts](#c14) [Concept · Procedure]
+- [15 · Join records on the right value](#c15) [Procedure]
+- [16 · Require a strict event sequence](#c16) [Procedure]
+- [17 · Detect an expected event that never appears](#c17) [Procedure]
+- [18 · Lists, tables and entity context](#c18) [Concept · Procedure]
+- [19 · Cloud Storage case study](#c19) [Case Study]
+
+### Part V — Searches, charts and history
+
+- [20 · Searches, charts and multiple stages](#c20) [Procedure]
+- [21 · Use history or earlier detections](#c21) [Procedure]
+
+### Part VI — Lifecycle
+
+- [22 · Debug, test and release](#c22) [Procedure]
+
+### Part VII — Reference and practice
+
+- [23 · YARA-L reference — common patterns](#c23) [Reference]
+- [24 · Practice and answer key](#c24) [Practice]
+- [25 · Function index](#c25) [Reference]
+- [26 · Sources and verification notes](#c26) [Reference]
+
+---
 
 <a id="c01"></a>
 
 ## 01 · Start with a question
+
+**Type:** Concept · Procedure
 
 **Google SecOps · YARA-L 2.0 · 12 December 2026**  
 Work from the records to a rule, then try to make the rule fail.
@@ -126,6 +165,8 @@ A **detection** [a recorded rule match] can exist without an **alert** [a match 
 <a id="c02"></a>
 
 ## 02 · Read the event before writing the rule
+
+**Type:** Concept
 
 **UDM** [Unified Data Model, the shared field structure used by Google SecOps] puts different products into a common format. A **parser** [software that maps original log values into fields] decides where the values land. Two login products can still use different fields or result values.
 
@@ -212,6 +253,8 @@ Keep one raw and one UDM record for each step. Write down the exact field path, 
 
 ## 03 · meta · Describe the rule
 
+**Type:** Procedure
+
 Write a sentence about the behavior before writing filters. Include the actor, the action, what must be shared, the count, the time, and any order. A reviewer should be able to turn this sentence into a passing test and a failing test.
 
 > **Reference:** [Meta section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/meta-syntax) · [YARA-L 2.0 examples](https://docs.cloud.google.com/chronicle/docs/yara-l/yara-l-2-0-examples)
@@ -295,6 +338,8 @@ For the example in chapter 02, expect account `maya` and IP `192.0.2.8`. A recor
 <a id="c04"></a>
 
 ## 04 · events · Filter, bind and join
+
+**Type:** Procedure
 
 A **predicate** [a test that can be true or false] selects a record. A **placeholder** [a name for a value taken from a record] lets you reuse it. An **event variable** [a name for a set of candidate events] lets one rule talk about different actions.
 
@@ -422,6 +467,8 @@ Work from the inside out. The inner call returns `Lab.Example`, the outer call r
 <a id="c05"></a>
 
 ## 05 · re.* · Test, capture and replace
+
+**Type:** Procedure
 
 A **regex** [a pattern that describes text] can answer four different questions. Use the return type to pick the function. The same input can be tested, extracted or rewritten.
 
@@ -556,6 +603,8 @@ For `projects/_/buckets/lab-a/objects/Reports/May.csv`, expect `lab-a` and `Repo
 
 ## 06 · Strings, arrays and maps
 
+**Type:** Procedure
+
 ### Text changes before grouping
 
 In one login record let `target.user.userid` hold ` Maya@Lab.Example `, including a space at both ends. Separate the questions "What did the source send?" and "Which spelling should the join use?"
@@ -624,6 +673,8 @@ Google documents first-value behavior when a map key repeats. A policy edit can 
 <a id="c07"></a>
 
 ## 07 · match · Keys, time buckets and windows
+
+**Type:** Procedure
 
 ### Decide what one row means
 
@@ -730,6 +781,8 @@ Use `window_start` and `window_end` only with a defined window, in supported sec
 <a id="c08"></a>
 
 ## 08 · outcome · Reuse values and calculate statistics
+
+**Type:** Procedure
 
 ### How to return something you already assigned
 
@@ -940,6 +993,8 @@ A large value raises its own average. With three or fewer nonnegative observatio
 
 ## 09 · condition · Decide which groups qualify
 
+**Type:** Procedure
+
 Use `events` to define a candidate [one record that might qualify]. Use `condition` to decide whether the required event roles and calculated facts qualify together. A condition in Search filters the result table. A rule needs the condition to decide when to create a detection.
 
 > **Reference:** [Condition section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/condition-syntax) · [Search conditions](https://docs.cloud.google.com/chronicle/docs/investigation/yara-l-2-0-conditions)
@@ -1008,6 +1063,8 @@ Place the first line at the end of `outcome`, after defining each of the three n
 
 ## 10 · options · Empty keys and repeat findings
 
+**Type:** Procedure
+
 Put `options` last in a rule. The two settings below solve different problems.
 
 | Option | Default | When to consider changing it |
@@ -1065,6 +1122,8 @@ Google describes fixed, separate suppression windows. Two findings close in time
 <a id="c11"></a>
 
 ## 11 · Search · Dedup, order, limit and select
+
+**Type:** Procedure
 
 A Search query often finishes with a table and a sort. In YARA-L Search, the writing order after `condition` is `dedup`, `order`, `limit`, then either `select` or `unselect`. Skip any you do not need. A rule ends earlier, with `condition` and optional `options`.
 
@@ -1155,6 +1214,8 @@ Google’s statistical Search page lists a maximum span of 90 days per query, wi
 
 ## 12 · Worked example · From login to sorted table
 
+**Type:** Worked Example
+
 **Question** — For each five-minute block and email domain, show at least three failure events across two or more distinct account strings. List the busiest groups first. Work with the small sample below before adapting the query to a larger time range.
 
 | ID | UTC time | Target user ID | Action | Calculated domain |
@@ -1226,6 +1287,8 @@ Compare S19 with R17. The rule names the event `$e` and uses the same extraction
 <a id="c13"></a>
 
 ## 13 · metrics.* · Time bins and historical statistics
+
+**Type:** Procedure
 
 **The function family that takes a time bin, a history range, a key, a measure and a statistic in one call is `metrics.*`.** A bin [a block of time] might be a day. The output can be one number such as "the largest daily login count in the historical period." To draw every point on a five-minute chart, use a different calculation.
 
@@ -1482,6 +1545,8 @@ For three populated blocks with 2, 3 and 7 failures the output is 3 blocks, an a
 
 ## 14 · Thresholds and distinct counts
 
+**Type:** Concept · Procedure
+
 A multi-event rule can use just **one event variable**. The important question is whether one record is enough to satisfy the test.
 
 ### R02 · Repeated failures for one account and IP
@@ -1585,6 +1650,8 @@ The second pattern can be consistent with password spraying [trying the same or 
 
 ## 15 · Join records on the right value
 
+**Type:** Procedure
+
 A **join** [linking records through matching values] describes which records can belong together. The `match` section then chooses the groups and time limit. Listing several event types alone does not link them.
 
 > **Reference:** [Events syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/events-syntax) · [Search joins](https://docs.cloud.google.com/chronicle/docs/investigation/search-joins) · [Outer joins](https://docs.cloud.google.com/chronicle/docs/investigation/outer-joins)
@@ -1676,6 +1743,8 @@ An account created at 11:00, a matching login from `lab-01` at 11:02 and a conne
 <a id="c16"></a>
 
 ## 16 · Require a strict event sequence
+
+**Type:** Procedure
 
 A rule written with A first, B second and C third can still match the wrong sequence. The order of text is for the reader. Event timestamps control the order of actions.
 
@@ -1798,6 +1867,8 @@ For a temporary account created during a build job, R06 may describe authorized 
 
 ## 17 · Detect an expected event that never appears
 
+**Type:** Procedure
+
 A **bounded condition** [a requirement that at least one event must exist] gives a rule something to start from. An **unbounded condition** [a test that permits zero matches] lets it ask what was missing.
 
 | Condition | Meaning |
@@ -1856,6 +1927,8 @@ rule Learn_Login_Without_Logout_Observation {
 <a id="c18"></a>
 
 ## 18 · Lists, tables and entity context
+
+**Type:** Concept · Procedure
 
 Use a **reference list** [a maintained set of values] for membership. Use a **data table** [named columns and rows] when values must belong together or you need another column. **Entity context** [known information about a user, machine or other item] helps you add facts that might not be in the event.
 
@@ -1951,6 +2024,8 @@ This requires asset information in your environment. A matching asset gives cont
 <a id="c19"></a>
 
 ## 19 · Cloud Storage case study
+
+**Type:** Case Study
 
 **Goal.** First detect creation and deletion of the same object name. Then detect creation of a bucket, a write into that bucket and a later policy change granting broad read access. These are two different units of analysis [the item each result describes].
 
@@ -2151,6 +2226,8 @@ This deliberately checks linkage and order only. Add the action, role and member
 
 ## 20 · Searches, charts and multiple stages
 
+**Type:** Procedure
+
 Start with the question behind a chart. “Top ten IPs today” needs one row per IP. “How many failures per IP in each five-minute period?” needs one row per IP **and** time period. A limit of 10 on the second result would keep 10 rows across the output and could cut off most of the chart.
 
 ### S08 · Top ten source IPs by failed logins
@@ -2282,6 +2359,8 @@ Use `dedup` [remove repeated results by key] to simplify inspection. If you need
 
 ## 21 · Use history or earlier detections
 
+**Type:** Procedure
+
 ### Pick the right input
 
 | Requirement | Tool | Why |
@@ -2381,6 +2460,8 @@ Use project and identity scope to avoid linking unrelated accounts. Check delega
 
 ## 22 · Debug, test and release
 
+**Type:** Procedure
+
 ### When the individual events match but the rule is empty
 
 1. **List real records.** Record event ID, source, event time, arrival time, account, resource, action and all candidate keys. Keep the case-sensitive originals.
@@ -2449,6 +2530,8 @@ A windowed rule that needs only one event can still be a single-event rule. Requ
 <a id="c23"></a>
 
 ## 23 · YARA-L reference — common patterns
+
+**Type:** Reference
 
 Work through your detection question from left to right. Label each part as **filter**, **value**, **join**, **group**, **calculation** or **display**. Put each part into the corresponding YARA-L section. Then verify that the same input records still answer the same question.
 
@@ -2556,6 +2639,8 @@ Use the same path, result and single-change checks as R12. A write at 10:06 foll
 
 ## 24 · Practice and answer key
 
+**Type:** Practice
+
 Use one short session per row. For each exercise, state the unit you are counting, write or change the query, predict a result and then check the explanation.
 
 | Session | Work to do | Finish when you can… |
@@ -2641,6 +2726,8 @@ The companion lab files contain invented rows and an offline checker. They show 
 <a id="c25"></a>
 
 ## 25 · Function index
+
+**Type:** Reference
 
 The tables cover the 71 headings on Google’s main YARA-L functions page at the review date, including the metrics family. Additional operations documented on separate pages follow the tables. This index is a guide to choosing a function. Replace `t` with event seconds, `x` with a numeric field and other plain argument names with your actual data. These expressions belong inside queries.
 
@@ -2774,6 +2861,8 @@ The tables cover the 71 headings on Google’s main YARA-L functions page at the
 <a id="c26"></a>
 
 ## 26 · Sources and verification notes
+
+**Type:** Reference
 
 **Review date** 12 December 2026. This is an independent learning guide to Google SecOps YARA-L 2.0. It explains the official material in practical terms and adds original examples. The linked pages remain the authority for new releases and account-specific features.
 
