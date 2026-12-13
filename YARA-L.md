@@ -96,6 +96,14 @@ Each chapter carries a **type tag** so you can browse by purpose, not just numbe
 
 **Type:** Concept · Procedure
 
+**Why this exists:** Before writing any rule, you must decide what behavior qualifies as a detection. Writing filters first without a question produces rules that either miss real attacks or alert on routine activity.
+
+**What it is:** A decision exercise that frames the detection as an answerable question: which actors, which actions, what must be shared, what count, what time window, and what order.
+
+**How to use it:** Write the question as a sentence, then identify the event roles, shared keys, counts, time windows and ordering requirements. Each answer maps to a YARA-L section: `events` for filters, `match` for grouping, `outcome` for calculations, `condition` for the final test.
+
+**What can go wrong:** A vague question ("suspicious logins") cannot be tested. A too-specific question ("exactly five failures from IP X at 10:04") misses variations. The question must be testable: both a passing case and a failing case must be imaginable.
+
 **Google SecOps · YARA-L 2.0 · 12 December 2026**  
 Work from the records to a rule, then try to make the rule fail.
 
@@ -168,7 +176,13 @@ A **detection** [a recorded rule match] can exist without an **alert** [a match 
 
 **Type:** Concept
 
-**UDM** [Unified Data Model, the shared field structure used by Google SecOps] puts different products into a common format. A **parser** [software that maps original log values into fields] decides where the values land. Two login products can still use different fields or result values.
+**Why this exists:** You cannot write a correct filter if you do not know what fields exist, what values they hold, or whether a field can be missing or repeated. Guessing field names produces rules that compile but return nothing.
+
+**What it is:** An inspection exercise. Read a real UDM record, identify which fields carry the identity, action, time and resource you need, and note which fields can be empty, repeated or differently named across products.
+
+**How to use it:** Start with a known event type. Inspect one raw and one UDM record side by side. Write down each field path, its sample value, its type, and whether it can hold multiple values. Then write filters against those exact paths.
+
+**What can go wrong:** Two login products can use different UDM fields for the same concept. A field can be empty on some records. A repeated field holds several values and changes what equality means. The event time may differ from the ingestion time.
 
 > **Reference:** [UDM field list](https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list) · [UDM usage guide](https://docs.cloud.google.com/chronicle/docs/unified-data-model/udm-usage) · [Default parsers](https://docs.cloud.google.com/chronicle/docs/ingestion/default-parsers)
 
@@ -255,7 +269,13 @@ Keep one raw and one UDM record for each step. Write down the exact field path, 
 
 **Type:** Procedure
 
-Write a sentence about the behavior before writing filters. Include the actor, the action, what must be shared, the count, the time, and any order. A reviewer should be able to turn this sentence into a passing test and a failing test.
+**Why this exists:** A detection without a description cannot be reviewed, tested or handed off. Another analyst (or your future self) must be able to tell what the rule proves, who owns it, and how severe a match is.
+
+**What it is:** The `meta` section labels the rule with author, description, severity and optional classification. It is documentation inside the rule, not a filter.
+
+**How to use it:** Write one sentence that names the actor, action, what must be shared, the count, the time window and any order. The sentence must describe both a passing case and a failing case. Fill in `author`, `description`, `severity` and any team labels.
+
+**What can go wrong:** A vague description ("suspicious login") cannot be turned into a test. A severity label does not turn on alerting or calculate risk. `meta.author` describes the rule owner; `$e.metadata.vendor_name` describes an event source — they answer different questions.
 
 > **Reference:** [Meta section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/meta-syntax) · [YARA-L 2.0 examples](https://docs.cloud.google.com/chronicle/docs/yara-l/yara-l-2-0-examples)
 
@@ -341,7 +361,13 @@ For the example in chapter 02, expect account `maya` and IP `192.0.2.8`. A recor
 
 **Type:** Procedure
 
-A **predicate** [a test that can be true or false] selects a record. A **placeholder** [a name for a value taken from a record] lets you reuse it. An **event variable** [a name for a set of candidate events] lets one rule talk about different actions.
+**Why this exists:** `events` is where you tell the engine which records qualify and how different actions connect. Without this section, a rule has nothing to evaluate — every event matches or nothing does.
+
+**What it is:** The first section inside a rule after `meta`. It contains field tests (predicates), value assignments (placeholders), equality links between event roles, and optional time comparisons. All tests in `events` must be true for an event to participate in that role.
+
+**How to use it:** Bind each event role to a variable (`$fail`, `$ok`, `$create`). Test fields with `=`, `!=`, regex or `in %list`. Link roles by giving them the same placeholder value (`$fail.target.user.userid = $user` and `$ok.target.user.userid = $user`). Order events with timestamp comparisons.
+
+**What can go wrong:** `$user != ""` alone never assigns `$user` — it must follow an equality assignment. Two assignments to the same name (`$user = $raw` then `$user = strings.to_lower(...)`) are two requirements, not one transformation. Empty values are excluded from match keys by default. A repeated field comparison with plain `!=` can keep records containing the excluded value.
 
 > **Reference:** [Events section syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/events-syntax) · [Expressions](https://docs.cloud.google.com/chronicle/docs/yara-l/expressions) · [Repeated fields](https://docs.cloud.google.com/chronicle/docs/yara-l/repeated-fields)
 
@@ -514,7 +540,13 @@ Work from the inside out. The inner call returns `Lab.Example`, the outer call r
 
 **Type:** Procedure
 
-A **regex** [a pattern that describes text] can answer four different questions. Use the return type to pick the function. The same input can be tested, extracted or rewritten.
+**Why this exists:** Text fields rarely arrive in the exact spelling you need. You must test whether a value matches a pattern, extract part of it into a reusable placeholder, or rewrite it before grouping. Without regex, you can only match exact strings.
+
+**What it is:** Four functions that answer different questions about text: `re.regex` tests (yes/no), `re.capture` extracts the first match, `re.capture_all` extracts all matches, and `re.replace` rewrites matches. They use RE2 syntax.
+
+**How to use it:** Pick the function by the question you need answered. Test with `re.regex` in `events`. Extract with `re.capture` into a placeholder, then test that placeholder is not empty. Rewrite with `re.replace` only for display or key-building, never to change stored data.
+
+**What can go wrong:** A miss returns `""` (empty text) — `$domain != "lab.example"` alone lets local accounts through because the capture missed. Two capture groups cause a compile error. RE2 omits lookaround and back-references. Backticks preserve backslashes; double quotes need escaping. An inline regex `$field = //pattern//` matches the whole field; remove anchors to match inside a longer value.
 
 > **Reference:** [re.regex](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-2-0-functions/re-regex) · [re.capture](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-2-0-functions/re-capture) · [re.capture_all](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-2-0-functions/re-capture_all) · [re.replace](https://docs.cloud.google.com/chronicle/docs/detection/yara-l-2-0-functions/re-replace) · [RE2 syntax](https://github.com/google/re2/wiki/Syntax)
 
@@ -655,7 +687,13 @@ For `projects/_/buckets/lab-a/objects/Reports/May.csv`, expect `lab-a` and `Repo
 
 **Type:** Procedure
 
-### Text changes before grouping
+**Why this exists:** Raw event values rarely arrive in the exact form you need for grouping. Names have different case, IPs arrive as lists, URLs embed hostnames, and map keys repeat. You must clean, split and restructure values before they can be used as keys or compared reliably.
+
+**What it is:** String functions (`strings.to_lower`, `strings.trim`, `strings.split`, `strings.concat`, `strings.coalesce`, etc.), array handling (`any`, `all`, `array_distinct`, direct indexing), and map label access (`labels["key"]`). These transform values in `events` before grouping.
+
+**How to use it:** Clean first (`strings.trim`, `strings.to_lower`), then bind the cleaned value as a key. Test repeated fields with `any` or `all`, not plain `!=`. Access map labels by key name. Build composite keys carefully — a slash in a field can make a concatenated key ambiguous.
+
+**What can go wrong:** Lowercasing an account can merge two different identity systems. Concatenating fields with a slash can create ambiguous keys. Repeated fields with `any` match if one item qualifies — `any $ip != "bad"` is true if any IP is not bad. Map keys that repeat use first-value behavior; two changes in one event can be mixed. Direct array indexing inside an outcome is a known issue — bind the item in `events` first.
 
 In one login record let `target.user.userid` hold ` Maya@Lab.Example `, including a space at both ends. Separate the questions "What did the source send?" and "Which spelling should the join use?"
 
