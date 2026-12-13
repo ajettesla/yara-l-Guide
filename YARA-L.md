@@ -1378,21 +1378,73 @@ Compare S19 with R17. The rule names the event `$e` and uses the same extraction
 
 **Type:** Procedure
 
-**The function family that takes a time bin, a history range, a key, a measure and a statistic in one call is `metrics.*`.** A bin [a block of time] might be a day. The output can be one number such as "the largest daily login count in the historical period." To draw every point on a five-minute chart, use a different calculation.
+**Why this exists:** Google SecOps pre-calculates certain security metrics (login counts, DNS query volumes, network bytes, file executions) and stores them as daily or hourly summaries. `metrics.*` lets you read those pre-calculated summaries instead of scanning every raw event. This is faster and cheaper for historical comparisons, but only works with metrics Google already computes — not with arbitrary UDM fields.
 
-> **Reference:** [Use metrics functions](https://docs.cloud.google.com/chronicle/docs/detection/metrics-functions) · [Historical metrics in Search](https://docs.cloud.google.com/chronicle/docs/investigation/yara-l-2-0-metrics-search) · [Match syntax](https://docs.cloud.google.com/chronicle/docs/yara-l/match-syntax)
+**What it is:** A family of ~22 pre-defined functions (`metrics.auth_attempts_fail`, `metrics.network_bytes_outbound`, `metrics.dns_queries_total`, etc.). Each function is already tied to a specific UDM event type and action. You call it with a time bin (`period`), a history range (`window`), a measure (`metric`), a statistic (`agg`), and one or more dimension keys (UDM fields used as lookup keys).
 
-| Your question | Best starting point | Result | Reference |
-|---|---|---|---|
-| Show the number of failures every five minutes | `match: $user by 5m` with `count_distinct(metadata.id)` | One row per user and populated block, S03 | [Windowing logic](https://docs.cloud.google.com/chronicle/docs/yara-l/windowing-logic) |
-| Give me the average size of the events in my current rule window | `window.avg($e.network.sent_bytes)` | One number from the matched records | [window.avg](https://docs.cloud.google.com/chronicle/docs/yara-l/functions) |
-| How many events did this account have on its busiest historical day? | `metrics.auth_attempts_total` with `metric:event_count_sum, agg:max` | One historical number for a supported key | [Metrics functions](https://docs.cloud.google.com/chronicle/docs/detection/metrics-functions) |
-| What is the average of my custom five-minute counts? | Group into blocks in a `stage`, then apply `avg` to those counts | One number per user across the rows the stage returned, S22 | [Multi-stage queries](https://docs.cloud.google.com/chronicle/docs/investigation/multi-stage-yaral) |
-| What is the highest number of countries per day? | `metric:num_unique_filter_values` with one country field set to `*` | A maximum of daily distinct counts | [Metrics functions](https://docs.cloud.google.com/chronicle/docs/detection/metrics-functions) |
+**How to use it:** Pick the metric function that matches your detection need. Bind the UDM field you want to look up as a dimension. Use `period:1d` with `window:30d` for daily history, or `period:1h` with `window:today` for hourly history. Wrap the call in an aggregation (`max`, `avg`) in `outcome`. Compare the current count to the historical peak or average.
+
+**What can go wrong:** You cannot use `metrics.*` with arbitrary UDM fields — the metric name and supported dimension combinations are fixed by Google. A zero return can mean "no events" or "no history available." Daily history has up to a 6-hour delay. Metric calls work in `outcome` only, not in `events`.
 
 ---
 
-### Can I use `metrics.*` with any UDM field?
+### Anatomy of a metrics.* call — each parameter explained
+
+A `metrics.*` call has six named parts. Each answers a different question about the historical data Google has already summarized:
+
+```fragment
+metrics.<function_name>(
+  period:<time_bin>,
+  window:<history_range>,
+  metric:<measure>,
+  agg:<statistic>,
+  <dimension_field>:$dimension_value,
+  filter:<keep_if_true>   // optional
+)
+```
+
+| Parameter | WHY it exists | WHAT it controls | HOW to choose it | Skepticism / when NOT to use |
+|-----------|--------------|------------------|------------------|------------------------------|
+| **`<function_name>`** | Google pre-computes only specific event populations. You cannot invent a new metric function. | Which event population to look up (e.g., failed logins, DNS queries, outbound bytes). | Match your detection need: `auth_attempts_fail` for login failures, `dns_queries_total` for DNS, `network_bytes_outbound` for bytes sent. | Don't guess. If your event type isn't in the supported list, use raw Search aggregation instead. |
+| **`period:`** | The time bin each historical observation covers. | How much time goes into one number (one day, one hour). | Use `1d` for daily comparisons, `1h` for hourly comparisons. | Don't use `5m`, `7d`, or custom periods — Google only supports documented combinations. |
+| **`window:`** | How much history to scan and combine. | The lookback range (30 days of daily history, or today's hours). | Use `30d` with `1d`, or `today` with `1h`. | Don't substitute `7d` or `30d` with `1h` — unsupported combinations return errors or empty results. |
+| **`metric:`** | What to measure inside each time bin. | `event_count_sum` (count events), `value_sum` (sum bytes), `first_seen`/`last_seen` (timestamps), `num_unique_filter_values` (distinct values of a wildcard field). | Use `event_count_sum` for counts, `value_sum` for byte totals, `num_unique_filter_values` for distinct domains/users. | `value_sum` only works with byte functions. `num_unique_filter_values` needs exactly one wildcard field (`field:*`). |
+| **`agg:`** | How to collapse multiple historical bins into one number. | `sum` (add all periods), `max` (largest period), `min` (smallest), `avg` (average nonzero), `stddev` (spread), `num_metric_periods` (count of active periods). | Use `max` for busiest day, `sum` for total across the window, `avg` for typical daily volume. | `avg`/`stddev` exclude zeros. `sum` on daily unique counts double-counts users active on multiple days. |
+| **`<dimension_field>:$value`** | The lookup key — which historical bucket to read. | Which entity's history to retrieve (user, IP, hostname, etc.). | Bind the UDM field from the current event: `target.user.userid:$user`, `principal.asset.ip:$ip`. | The dimension must be a supported combination for that function. A missing or mismatched dimension returns zero, not an error. |
+| **`filter:`** (optional) | Pre-filter historical observations before `agg`. | Keep only periods meeting a condition (e.g., only days with at least 3 events). | Use metric fields and constants: `filter:event_count_sum >= 3`. | Cannot reference `$user`, threshold placeholders, or event fields from the current rule. |
+
+---
+
+### How the two aggregations differ — inner `agg` vs outer `max(…)`
+
+There are **two** aggregation steps, and confusing them is a common source of wrong results:
+
+1. **Inner `agg:`** collapses each time bin's measurements into one number per period.
+2. **Outer `max(…)`** (or `sum`, `avg`) collapses the returned values across all current matched events in the group.
+
+Example: daily failure counts for one user are 2, 4, and 6 across 30 days.
+- Inner `agg:max` → 6 (the busiest single day)
+- Inner `agg:sum` → 12 (total failures across active days, but counts a returning user on multiple days)
+- Inner `agg:avg` → 4 (average of nonzero days only; zeros excluded)
+
+If three current events all refer to the same user, the outer `max(6, 6, 6)` returns 6. The outer `sum(6, 6, 6)` returns 18 — almost certainly wrong.
+
+**Rule:** Use outer `max` when you want "the worst historical day for this entity." Use outer `sum` only when you intentionally want to add across multiple entities, and understand that this can inflate counts.
+
+---
+
+### Why Google pre-computes these metrics (and why you can't just count raw events)
+
+Raw event scanning requires reading every matching UDM record, parsing fields, and computing aggregates at query time. For a 30-day history across millions of logins, that is slow and expensive.
+
+Google pre-computes `metrics.*` summaries at ingestion time:
+- **WHY:** Sub-second historical comparisons in detection rules without scanning raw events.
+- **WHAT it means:** The metric is already "baked in" with Google's definition of what counts (e.g., `auth_attempts_fail` = `USER_LOGIN` with no `ALLOW` action).
+- **HOW you use it:** You read the pre-computed number; you do not re-derive it.
+- **Skepticism:** You cannot change Google's definition. If `auth_attempts_fail` counts mixed `FAIL`+`ALLOW` events differently than you expect, you cannot override it — use raw Search instead.
+
+
+<a id="c13"></a>
 
 **No.** This is the most common mistake with `metrics.*`.
 
@@ -1588,7 +1640,93 @@ $seen_hours = max(metrics.auth_attempts_success(
 
 Both zero means no evidence in those returned measurements. There may be a missing feed, a different name, or a gap before the latest summaries are ready. It cannot prove that this account has never logged in.
 
-### All 22 named metric functions
+---
+
+### Worked example · DNS query volume anomaly (DNS metric)
+
+**WHY:** Detect when a host queries far more domains than its historical norm — a possible sign of domain generation algorithms (DGA) or data exfiltration over DNS.
+
+**WHAT:** Compare the current hour's distinct domain count against the historical daily peak of distinct domains for that host.
+
+**HOW:**
+
+```search
+metadata.event_type = "NETWORK_DNS"
+$host = principal.asset.hostname
+$host != ""
+$domain = network.dns_question_name
+$domain != ""
+
+match:
+  $host by 1h
+
+outcome:
+  $current_domains = count_distinct($domain)
+  $peak_daily_domains = max(metrics.dns_queries_total(
+    period:1d, window:30d,
+    metric:num_unique_filter_values, agg:max,
+    principal.asset.hostname:$host,
+    network.dns_question_name:*
+  ))
+  $excess = $current_domains - $peak_daily_domains
+
+order:
+  $excess desc
+```
+
+**Skepticism:** `num_unique_filter_values` needs exactly one wildcard field (`network.dns_question_name:*`). The wildcard field counts distinct values **computed when the query runs**, not pre-stored. A zero for `$peak_daily_domains` can mean no history — check `$active_days >= 7` before alerting.
+
+---
+
+### Worked example · Network bytes outbound spike (byte metric)
+
+**WHY:** Detect when a host sends more bytes than its historical daily maximum — possible data exfiltration.
+
+**WHAT:** Compare current outbound bytes against the historical daily peak for that asset IP.
+
+**HOW:**
+
+```search
+metadata.event_type = "NETWORK_CONNECTION"
+$ip = principal.asset.ip
+$ip != ""
+
+match:
+  $ip
+
+outcome:
+  $current_bytes = sum(network.sent_bytes)
+  $peak_daily_bytes = max(metrics.network_bytes_outbound(
+    period:1d, window:30d,
+    metric:value_sum, agg:max,
+    principal.asset.ip:$ip
+  ))
+  $excess = $current_bytes - $peak_daily_bytes
+
+order:
+  $excess desc
+```
+
+**Skepticism:** `value_sum` only works with byte functions (`network_bytes_outbound`, `network_bytes_inbound`, `network_bytes_total`). `principal.asset.ip` and `principal.ip` may hold different values — bind the one that matches your metric's documented dimension. A day with bytes in a single event may fail a `filter:event_count_sum > 2` check even if the byte total is high.
+
+---
+
+### metrics.* vs raw Search aggregation vs multi-stage queries
+
+| Capability | `metrics.*` | Raw Search (`count`, `sum`, `avg`) | Multi-stage queries |
+|------------|------------|-----------------------------------|---------------------|
+| **Pre-computed history** | ✅ Yes — Google stores daily/hourly summaries | ❌ No — scans raw events | ❌ No — scans raw events |
+| **Arbitrary UDM fields** | ❌ No — fixed metric names only | ✅ Yes — any field | ✅ Yes — any field |
+| **Custom filters** | ❌ Limited — `filter` uses metric fields only | ✅ Yes — any `events` filter | ✅ Yes — stage 1 can filter anything |
+| **Works in detection rules** | ✅ Yes | ⚠️ Search only, not rules | ❌ No — Search/Dashboards only |
+| **Query speed** | Fast — reads summaries | Slower — scans raw events | Slowest — multiple stages |
+| **History depth** | 30 days daily, today hourly | Limited by time picker | Limited by time picker |
+| **Zero means** | No events OR no history | No events | No events |
+
+**When to use `metrics.*`:** You need a fast historical comparison in a detection rule, and Google's pre-defined metric matches your question.
+
+**When NOT to use `metrics.*`:** You need a custom event type, a custom field combination, a filter Google doesn't support, or you're writing Search (not rules). Use raw Search aggregation or multi-stage queries instead.
+
 
 Read the key letter in the last column with the next table. It gives one documented field set to begin with. The linked references list the other combinations. Names and field sets are specific to each function.
 
@@ -1627,7 +1765,25 @@ Read the key letter in the last column with the next table. It gives one documen
 | D | `metadata.event_type:$type, principal.process.file.sha256:$sha` | Verify which process has the file hash [a value used to identify file content] | [Metrics functions](https://docs.cloud.google.com/chronicle/docs/detection/metrics-functions) |
 | E | `principal.user.userid:$actor, metadata.vendor_name:$vendor, metadata.product_name:$product` | Verify all three fields before adding a resource name | [Metrics functions](https://docs.cloud.google.com/chronicle/docs/detection/metrics-functions) |
 
-**The login trap** — A login event marked only `BLOCK` has no `ALLOW`, yet it does not have `FAIL` either. A record carrying both `FAIL` and `ALLOW` can meet an explicit failure test while falling outside the historical failure definition. Audit how the feed records actions before comparing R13 to a current failure total. Do the same for DNS failures and HTTP status codes. Those definitions are different from an authentication failure.
+**When NOT to use `metrics.*`:** You need a custom event type, a custom field combination, a filter Google doesn't support, or you're writing Search (not rules). Use raw Search aggregation or multi-stage queries instead.
+
+---
+
+### Detailed skepticism — limitations and failure modes
+
+| Limitation | WHY it matters | HOW to detect it | What to do instead |
+|------------|---------------|------------------|-------------------|
+| **Fixed metric names only** | Google defines ~22 functions. You cannot create `metrics.custom()` or `metrics.gcp_iam_changes()`. | Your event type isn't in the supported list. | Use raw Search `count()`/`count_distinct()`/`sum()` in `outcome`. |
+| **Fixed dimension combinations** | Each function accepts specific field combinations (e.g., `principal.asset.hostname` + `network.dns_domain`). | A lower-case version that worked in a raw join misses the case-sensitive lookup. | Verify the exact dimension set in the metrics functions reference before using. |
+| **Zero return is ambiguous** | Zero can mean "no events in history" OR "no history available at all." | The account is new, or the feed had a gap. | Check `num_metric_periods >= N` to confirm sufficient history exists. |
+| **6-hour daily delay** | Daily history isn't ready until up to 6 hours after UTC day end. | At 02:00 UTC, yesterday's summary might still be pending. | Don't alert on yesterday's data before 08:00 UTC. Use `window:today` for same-day hourly data. |
+| **`outcome` only** | Metric calls cannot appear in `events`. | You try to use `metrics.*` as an event filter. | Move the metric call to `outcome` and test it in `condition`. |
+| **Multi-event quota** | A rule using a metric counts as multi-event even with one event variable. | Separate quotas may apply. | Check your rule quotas before deploying metric-based rules at scale. |
+| **`avg`/`stddev` exclude zeros** | The average of [2, 4, 6, 0, 0] is 4, not 2.4. | You need calendar-day average including inactive days. | Use `sum` / `num_metric_periods` to compute your own average, or accept the nonzero-only average. |
+| **`sum` on daily counts double-counts** | A user active on 5 days counts 5 times in a `sum` of daily unique counts. | You want total unique users across the window, not total user-days. | Use `max` for peak, or raw Search `count_distinct` over the whole interval. |
+| **`num_unique_filter_values` is query-time computed** | Distinct values are computed when the query runs, not pre-stored. | You need exactly one wildcard field (`field:*`). | Use raw `count_distinct` over the whole interval for cross-day distinct counts. |
+| **Filter cannot reference current fields** | The `filter:` argument cannot reference `$user`, threshold placeholders, or event fields. | Your filter needs a value from the current event. | Apply the filter in `events` or `condition` instead, or use raw Search. |
+
 
 ### S22 · Build custom five-minute bins and apply statistics again
 
