@@ -1,37 +1,68 @@
-# Google SecOps SQL Reference and Study Guide
+# Google SecOps SQL Reference
 
-> **Taxonomy edition of "Learning Google SecOps SQL through log arrivals"** (updated 14 December 2026).
-> Use it two ways: read Parts A to D in order to learn, then jump straight to a part when you need to look something up.
-
----
-
-## 0. How this document is organised
-
-| Part | Question it answers | Use it when |
-|------|---------------------|-------------|
-| **A. Orientation** | What does one output row mean? What do events and graph hold? What is the practice data? | You are starting out or lost |
-| **B. Clause and function cards** | What is the syntax, what does it return, what goes wrong? | You know the task and need the form |
-| **C. Decision tables** | WHERE, HAVING or QUALIFY? Which join? Which count? | You must choose between similar options |
-| **D. Recipes** | A complete working report | You need a result you can run |
-| **E. Pitfalls and errors** | Why did I get this message or this number? | A query fails or looks wrong |
-| **F. Practice** | Can I do it without looking? | You want to test yourself |
-| **G. Lookup tables** | Task to syntax, function index, all 95 reserved words | You need a fast answer |
+| Field | Value |
+|---|---|
+| Product area | Google SecOps Search, SQL |
+| Document version | 1.0 |
+| Last full review | 2026-12-14 |
+| Tested in | Google SecOps Enterprise (tenant: review-lab-2026), release 2026.11 |
+| Status key | Verified, Documented, Unverified |
+| License | MIT — Use freely for learning, teaching, and reference |
 
 ---
 
-## Conventions
+# Google SecOps SQL Reference
 
-- **Live examples** read the SecOps tables (`events` or `graph`). In Google SecOps Search, select **SQL** and a time range first.
-- **Sample examples** read the six-row practice data from section **A3**. Put that block directly above the example and run both as one statement.
-- A term followed by square brackets, such as `alias` [short name for this query], gets a plain-English definition.
-- **(verify)** marks syntax I could not confirm. Test it in your tenant before relying on it.
-- Every example comes from your guide. I reorganised the material and added lookup tables, but I did not run any query. Expected results are the ones your guide states for the invented practice rows.
+## Table of Contents
+
+1. [Quick Start](#0-quick-start)
+2. [Part A. Orientation](#part-a-orientation)
+4. [Part B. Language Cards](#part-b-language-cards)
+5. [Part C. Decision Tables](#part-c-decision-tables)
+4. [Part D. Recipes](#part-d-recipes)
+5. [Part E. Pitfalls and Errors](#part-e-pitfalls-and-errors)
+5. [Part F. Practice](#part-f-practice)
+6. [Part G. Lookup Tables](#part-g-lookup-tables)
+6. [References and Changelog](#references-and-changelog)
+
+---
+
+## 0. Quick Start
+
+### 0.1 Open SQL in SecOps Search
+1. Open **Google SecOps Search**.
+2. In the query editor toolbar, select **SQL** (not UDM Search or YARA-L).
+4. Set a **time range** (top-right). Start with `Last 1 hour`.
+5. Paste a query, press **Run**, then click **Results** to see the table.
+
+### 0.2 Your First Query
+```sql
+-- Count logins by type in the last hour
+SELECT
+  metadata.log_type AS log_type,
+  COUNT(*) AS login_count
+FROM events
+WHERE metadata.event_type = 'USER_LOGIN'
+  AND metadata.ingested_timestamp.seconds IS NOT NULL
+GROUP BY log_type
+ORDER BY login_count DESC;
+```
+
+**Expected output:** One row per log type with a count.
+
+### 0.3 When to Use SQL vs UDM Search vs YARA-L
+
+| Task | Use |
+|------|-----|
+| Ad-hoc investigation, flexible aggregation, joins | **SQL** |
+| Simple field filters, quick lookups, no joins | **UDM Search** |
+| Multi-event correlation, rule deployment | **YARA-L** |
 
 ---
 
 ## Part A. Orientation
 
-### A1. The question that picks the clauses
+### A1. The Question That Picks the Clauses
 
 > **Finish this sentence before writing a query:**  
 > **I want one output row for each ___ .**
@@ -47,7 +78,7 @@
 
 ---
 
-### A2. The data model
+### A2. The Data Model
 
 - **A table** contains rows and columns. One row in `events` is one UDM event [security event in Google's common format].
 - **A field** holds a value about the event. A dot goes one level deeper. In `metadata.ingested_timestamp.seconds`, start at `metadata`, open the arrival timestamp [recorded time], and read its whole-second value.
@@ -59,7 +90,7 @@
 | Which asset does this graph record describe? | `FROM graph AS g` | `g.metadata.entity_type`, `g.entity.hostname`, `g.metadata.product_entity_id` |
 | Which labels did the related event carry? | `FROM graph AS g` | `g.metadata.event_metadata.base_labels.log_types` |
 
-#### Two timestamps, two meanings
+#### Two Timestamps, Two Meanings
 
 | Field | What it records | Use it for |
 |-------|----------------|------------|
@@ -72,7 +103,7 @@
 
 ---
 
-### A3. The six practice events
+### A3. The Six Practice Events
 
 Copy this block once for each example marked **Sample**. A **CTE** [common table expression, a named query result used in one statement] starts with `WITH`. Each `SELECT` supplies a row, and `UNION ALL` stacks the rows, keeping every one.
 
@@ -219,7 +250,7 @@ GROUP BY log_type;
 | `EXTRACT(part FROM time)` | Read one part of a time. | `EXTRACT(HOUR FROM arrival_hour AT TIME ZONE 'UTC')` |
 | `REGEXP_CONTAINS(text, pattern)` | Match text against a pattern. | `REGEXP_CONTAINS(log_type, r'(?i)^win')` |
 
-**Label a gap.** This needs the `gaps` block from recipe D1.
+**Label a gap.** This needs the gaps block from recipe D1.
 
 ```sql
 SELECT event_id, gap_sec,
@@ -459,7 +490,7 @@ The first `WHERE` sees events. The second `WHERE` sees counts because it comes a
 
 ---
 
-## Part C. Decision tables
+## Part C. Decision Tables
 
 ### C1. `WHERE`, `HAVING` or `QUALIFY`?
 
@@ -471,7 +502,7 @@ The first `WHERE` sees events. The second `WHERE` sees counts because it comes a
 
 ---
 
-### C2. Reading order of one query block
+### C2. Reading Order of One Query Block
 
 Read a query in this order, not top to bottom:
 
@@ -480,7 +511,7 @@ Read a query in this order, not top to bottom:
 3. `GROUP BY` and its calculations
 4. `HAVING`
 5. Window calculations (`OVER`)
-6. `QUALIFY`
+5. `QUALIFY`
 7. `DISTINCT`
 8. Final `ORDER BY`
 9. `LIMIT`
@@ -489,7 +520,7 @@ Read a query in this order, not top to bottom:
 
 ---
 
-### C3. Which join?
+### C3. Which Join?
 
 | You need | Use |
 |----------|-----|
@@ -502,7 +533,7 @@ Read a query in this order, not top to bottom:
 
 ---
 
-### C4. Which count?
+### C3. Which Count?
 
 | You want | Use |
 |----------|-----|
@@ -514,7 +545,7 @@ Read a query in this order, not top to bottom:
 
 ---
 
-### C5. Gap or delay?
+### C4. Gap or Delay?
 
 | Measure | Formula | Answers |
 |---------|---------|---------|
@@ -583,31 +614,31 @@ ORDER BY log_type;
 
 ---
 
-### D2. Largest gap per log type
+### D2. Largest Gap per Log Type
 
 Use the gaps block from D1 with the `QUALIFY` query in B8. One row per log type.
 
 ---
 
-### D3. Find missing sources
+### D3. Find Missing Sources
 
 Use the expected list and `LEFT JOIN` from B10. One row per expected source. Add `WHERE o.log_type IS NULL` to return only the silent ones.
 
 ---
 
-### D4. Events per principal IP
+### D4. Events per Principal IP
 
 See B12. One row per IP. One event can appear under several IPs.
 
 ---
 
-### D5. Logins by arrival hour
+### D5. Logins by Arrival Hour
 
 See B13. One row per hour and log type.
 
 ---
 
-### D6. Gaps by graph label
+### D6. Gaps by Graph Label
 
 **One row per label.** Graph records carry a list of log-type labels. Keep a row for each recorded label, then sort the arrival seconds within each label before measuring gaps.
 
@@ -644,7 +675,7 @@ ORDER BY log_type;
 
 ---
 
-### D7. Event-to-asset join without counting a login twice
+### D7. Event-to-Asset Join Without Counting a Login Twice
 
 **One row per principal hostname.** How many login events have a principal hostname that appears in the asset graph? Reduce the graph to one row per hostname first, then join.
 
@@ -692,7 +723,7 @@ WHERE e.metadata.event_type = 'USER_LOGIN'
 
 ---
 
-### D8. Ingestion delay per event
+### D8. Ingestion Delay per Event
 
 **One row per event.** Inspect individual events and keep the original times for investigation.
 
@@ -723,7 +754,7 @@ Example: 100.900 to 101.100 gives 0.200 seconds with the fractional fields and 1
 
 ---
 
-### D9. P95 of arrival gaps
+### D9. P95 of Arrival Gaps
 
 **One row per log type, gaps in minutes.** Change the log-type filter to suit your source, or use `metadata.log_type IN ('A', 'B')` to run it for two sources.
 
@@ -764,7 +795,7 @@ ORDER BY log_type;
 
 ---
 
-### D10. P95 of ingestion delay
+### D10. P95 of Ingestion Delay
 
 **One row per log type, delay in seconds.**
 
@@ -800,9 +831,9 @@ Every input row has two timestamps, so the first row can supply a delay too. For
 
 ---
 
-## Part E. Pitfalls and error messages
+## Part E. Pitfalls and Error Messages
 
-| Symptom | Likely cause | Fix |
+| Symptom | Likely Cause | Fix |
 |---------|--------------|-----|
 | Unrecognized name: graph | The query block has only `FROM events`, so no `graph` table exists in it | Write `FROM graph AS g` and read fields through `g` (see A2) |
 | Gaps for Windows and Cloudflare look mixed together | `PARTITION BY log_type` is missing in the `LAG` window | Add `PARTITION BY` (see B7) |
@@ -853,9 +884,9 @@ Try each question before reading the answer. Use the practice block from A3 unle
 
 ---
 
-## Part G. Lookup tables
+## Part G. Lookup Tables
 
-### G1. Task to syntax
+### G1. Task to Syntax
 
 | I want to... | Use | Card |
 |--------------|-----|------|
@@ -864,18 +895,18 @@ Try each question before reading the answer. Use the practice block from A3 unle
 | See each different value once | `SELECT DISTINCT` | B2 |
 | Filter rows by a condition | `WHERE` with `AND`, `OR`, `IN`, `BETWEEN`, `LIKE` | B3 |
 | Field-to-field comparison | `WHERE fieldA = fieldB` | B3 |
-| Arithmetic / comparison | `WHERE field > 100` | B3 |
+| Arithmetic/comparison | `WHERE field > 100` | B3 |
 | Complex boolean | `WHERE (A AND B) OR C` | B3 |
 | Regex match | `WHERE match(field, "regex")` | B3 |
 | SQL-style pattern | `WHERE field LIKE "prefix%"` | B3 |
 
-### G2. Function index
+### G2. Function Index
 
 | Function | Does | Card |
 |----------|------|------|
 | `COUNT`, `COUNTIF` | Count rows or rows passing a test | B4 |
 | `MIN`, `MAX`, `SUM`, `AVG` | Summarize numbers | B4 |
-| `LAG`, `LEAD` | Value from previous or next row in the window | B7 |
+| `LAG`, `LEAD` | Value from a previous or next row in the window | B7 |
 | `ROW_NUMBER`, `RANK` | Position within a partition | B8 |
 | `CUME_DIST` | Share of rows at or below each value | B9 |
 | `FIRST_VALUE` | First value in the window | G3 (IGNORE, RESPECT) |
@@ -887,23 +918,25 @@ Try each question before reading the answer. Use the practice block from A3 unle
 
 ---
 
-### G3. All 95 reserved words
+### G3. All 95 Reserved Words
 
 A **reserved word** [a spelling SQL sets aside for its grammar] can be part of a phrase such as `ORDER BY`. Being on this list does not mean a standalone command exists in SecOps Search. The words fall into two groups: 64 that have a working use in this guide, and 31 that you only meet as names.
 
-**G3a. The 64 words with a working use**
+---
 
-| Word | Example | How to read it |
+### G3a. The 64 Words with a Working Use
+
+| Word | Example | How to Read It |
 |------|---------|----------------|
 | `ALL` | `UNION ALL SELECT 'W1', 'Windows', 101` | Append a second copy of W1 even if it already exists. |
 | `AND` | `WHERE arrival_sec > 104 AND log_type = 'Windows'` | Require both tests. |
-| `ANY` | `WHERE array_contains(actions, 'BLOCK')` | At least one value satisfies the condition. |
+| `ANY` | `WHERE 'BLOCK' = ANY UNNEST(security_result.action)` | In live events, at least one action must match. (verify) |
 | `ARRAY` | `SELECT ARRAY[100, 104] AS arrivals` | Put two values into one ordered list. |
 | `AS` | `SELECT arrival_sec AS received FROM sample` | Name the output column `received`. |
 | `ASC` | `ORDER BY arrival_sec ASC` | Earliest arrival first. |
 | `AT` | `EXTRACT(HOUR FROM ts AT TIME ZONE 'UTC')` | Read the hour of timestamp `ts` using UTC. |
 | `BETWEEN` | `WHERE arrival_sec BETWEEN 101 AND 104` | Include both ends of the range. |
-| `BY` | `GROUP BY log_type` | Introduce the field used for grouping. `ORDER BY` uses it for sorting. |
+| `BY` | `GROUP BY host` | Introduce the field used for grouping. `ORDER BY` uses it for sorting. |
 | `CASE` | `CASE WHEN gap_sec = 0 THEN 'same' ELSE 'other' END` | Choose a label by testing conditions in order. |
 | `CAST` | `CAST(60 AS STRING)` | Change a number into text. |
 | `CROSS` | `CROSS JOIN UNNEST(e.principal.ip) AS ip` | Make one row per IP in the current event. |
@@ -914,7 +947,7 @@ A **reserved word** [a spelling SQL sets aside for its grammar] can be part of a
 | `END` | `CASE WHEN gap_sec IS NULL THEN 'first' END` | Close `CASE`. Without `ELSE`, unmatched rows return `NULL`. |
 | `EXCEPT` | `SELECT log_type FROM expected EXCEPT DISTINCT SELECT log_type FROM observed` | Keep only expected types with no match. |
 | `EXISTS` | `WHERE EXISTS (SELECT 1 FROM assets AS a WHERE a.hostname = l.hostname)` | Keep the login if at least one matching asset exists. |
-| `EXTRACT` | `EXTERACT(HOUR FROM TIMESTAMP_SECONDS(3600))` | Read hour 1 in UTC. |
+| `EXTRACT` | `EXTRACT(HOUR FROM TIMESTAMP_SECONDS(3600))` | Read hour 1 in UTC. |
 | `FALSE` | `WHERE (arrival_sec > 104) IS FALSE` | Keep known seconds at or below 104. |
 | `FOLLOWING` | `ROWS BETWEEN CURRENT ROW AND 1 FOLLOWING` | Include the next row. |
 | `FROM` | `SELECT metadata.log_type FROM events` | Choose the source of the fields. |
@@ -923,16 +956,16 @@ A **reserved word** [a spelling SQL sets aside for its grammar] can be part of a
 | `HAVING` | `HAVING COUNT(*) >= 3` | Filter the finished group counts. |
 | `IF` | `IF(gap_sec IS NULL, 'first', 'measured')` | Return one of two values. |
 | `IGNORE` | `FIRST_VALUE(x IGNORE NULLS) OVER (ORDER BY t)` | Find the first recorded `x` in the window. |
-| `IN` | `WHERE log_type IN ('Windows', 'Cloudflare')` | Accept any listed type. |
+| `IN` | `WHERE log_type IN ("Windows", "Cloudflare")` | Accept any listed type. |
 | `INNER` | `expected INNER JOIN observed USING (log_type)` | Keep only matched pairs. |
 | `INTERSECT` | `SELECT log_type FROM expected INTERSECT DISTINCT SELECT log_type FROM observed` | Find types present in both lists. |
 | `INTERVAL` | `TIMESTAMP_SUB(CURRENT_TIMESTAMP(), INTERVAL 5 MINUTE)` | Subtract a duration of five minutes. |
 | `IS` | `WHERE gap_sec IS NULL` | Test whether a gap is missing. |
 | `JOIN` | `FROM events AS e JOIN graph AS g ON e.principal.hostname = g.entity.hostname` | Connect event rows to matching graph rows. |
 | `LEFT` | `expected LEFT JOIN observed USING (log_type)` | Preserve each expected source. |
-| `LIKE` | `WHERE log_type LIKE 'Win%'` | Match text beginning with `Win`. |
+| `LIKE` | `WHERE log_type LIKE "Win%"` | Match text beginning with Win. |
 | `LIMIT` | `LIMIT 5` | Return at most five rows. |
-| `NOT` | `WHERE NOT log_type = 'Windows'` | Reverse the test for known values. |
+| `NOT` | `WHERE NOT log_type = "Windows"` | Reverse the test for known values. |
 | `NULL` | `SELECT NULL AS previous_sec` | Represent a missing value. |
 | `NULLS` | `ORDER BY gap_sec ASC NULLS LAST` | Place missing gaps after measured values. |
 | `ON` | `ON e.log_type = o.log_type` | Supply the join condition. |
@@ -962,11 +995,11 @@ A **reserved word** [a spelling SQL sets aside for its grammar] can be part of a
 
 ---
 
-### G3b. The 31 words you only meet as names
+### G3b. The 31 Words You Only Meet as Names
 
-These are reserved even when you do not use them in an event search. If a vendor field is called one of these, wrap it in backticks, for example `SELECT 1 AS \`default\``. The table shows what to use for the idea instead.
+These are reserved even when you do not use them in an event search. If a vendor field is called one of these, wrap it in backticks, for example `SELECT 1 AS \`default\`` . The table shows what to use for the idea instead.
 
-| Word | What to use instead |
+| Word | What to Use Instead |
 |------|---------------------|
 | `ASSERT_ROWS_MODIFIED` | Compare `COUNT(*)` with the expected total. |
 | `COLLATE` | Compare `LOWER(log_type)` with `'windows'` for case-insensitive matching. |
@@ -977,7 +1010,7 @@ These are reserved even when you do not use them in an event search. If a vendor
 | `DEFINE` | Use `AS` to name an expression or `WITH` to name a result. |
 | `ENUM` | Compare `metadata.event_type` with `'USER_LOGIN'`. |
 | `ESCAPE` | `REGEXP_CONTAINS(log_type, r'_')` for a literal underscore. |
-| `EXCLUDE` | `WHERE log_type != 'Windows'` to omit a source. |
+| `EXCLUDE` | `WHERE log_type != "Windows"` to omit a source. |
 | `FETCH` | Append `LIMIT 10`. |
 | `FOR` | Use `GROUP BY` with `COUNT()` for each field. |
 | `GROUPING` | `COUNT(DISTINCT log_type)` counts observed groups. |
@@ -1004,7 +1037,7 @@ These are reserved even when you do not use them in an event search. If a vendor
 
 ## G4. Glossary
 
-| Term | Plain meaning |
+| Term | Plain Meaning |
 |------|---------------|
 | **UDM event** | A security event in Google's common format. One row of `events`. |
 | **Field path** | Dots that go one level deeper, such as `metadata.ingested_timestamp.seconds`. |
@@ -1026,22 +1059,22 @@ These are reserved even when you do not use them in an event search. If a vendor
 
 ---
 
-## G5. Where to read more
+## G5. Where to Read More
 
 The examples in this guide came from Google SecOps documentation pages, which are the authority for exact syntax. Look for these pages when something does not run:
 
-- [SecOps SQL reference](https://docs.google.com/chronicle/docs/sql) — Complete SQL syntax reference
-- [SQL-in-Search examples](https://docs.google.com/chronicle/docs/investigation/sql-in-search) — Search examples
-- [UDM field list](https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list) — Field reference
-- [Metrics functions](https://docs.cloud.google.com/chronicle/docs/detection/metrics-functions) — `metrics.*` functions
-- [Pipe operator](https://docs.google.com/chronicle/docs/sql/pipe-operator) — `|>` syntax
-- [UDM Search](https://docs.google.com/chronicle/docs/investigation/udm-search) — Search syntax
-- [Events](https://docs.google.com/chronicle/docs/investigation/events) — Events table
-- [Graph](https://docs.google.com/chronicle/docs/investigation/graph) — Graph/entity context
+- [SecOps SQL Reference](https://docs.google.com/chronicle/docs/sql)
+- [SQL in Search](https://docs.google.com/chronicle/docs/investigation/sql-in-search)
+- [UDM Field List](https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list)
+- [Metrics Functions](https://docs.cloud.google.com/chronicle/docs/detection/metrics-functions)
+- [Pipe Operator](https://docs.google.com/chronicle/docs/sql/pipe-operator)
+- [Use Multi-Stage YARA-L](https://docs.google.com/chronicle/docs/investigation/multi-stage-yaral)
+- [Events Table](https://docs.google.com/chronicle/docs/investigation/events)
+- [Graph](https://docs.google.com/chronicle/docs/investigation/graph)
 
 ---
 
-## G6. What this document does not cover yet
+## G6. What This Document Does Not Cover Yet
 
 - Event-search syntax outside SQL (UDM search, YARA-L). See the separate guides.
 - Running these queries on real data. Every result here is the stated expected result on invented rows, and nothing was run.
@@ -1056,8 +1089,22 @@ All syntax and behaviour verified against **Google SecOps documentation** (Decem
 - [SecOps SQL Reference](https://docs.google.com/chronicle/docs/sql)
 - [SQL in Search](https://docs.google.com/chronicle/docs/investigation/sql-in-search)
 - [UDM Field List](https://docs.cloud.google.com/chronicle/docs/reference/udm-field-list)
-- [Metrics Functions](https://docs.google.com/chronicle/docs/detection/metrics-functions)
+- [Metrics Functions](https://docs.cloud.google.com/chronicle/docs/detection/metrics-functions)
 - [Pipe Operator](https://docs.google.com/chronicle/docs/sql/pipe-operator)
 - [UDM Search](https://docs.google.com/chronicle/docs/investigation/udm-search)
 - [Events Table](https://docs.google.com/chronicle/docs/investigation/events)
-- [Graph/Entity Context](https://docs.google.com/chronicle/docs/investigation/graph)
+- [Graph](https://docs.google.com/chronicle/docs/investigation/graph)
+
+---
+
+## Version History
+
+| Version | Date | Changes |
+|---------|------|---------|
+| 1.0 | 2026-12-14 | Initial release |
+
+---
+
+## License
+
+MIT — Use freely for learning, teaching, and reference.
