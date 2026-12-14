@@ -1,27 +1,31 @@
 with open('/tmp/opencode/yara-l-Guide/YARA-L.md', 'r') as f:
     content = f.read()
 
-old = '''| Limit | Description | Typical Value |
-|-------|-------------|---------------|
-| Concurrent rules | Rules running at once | Varies by tier |
-| Rule run frequency | How often a rule runs | Varies by tier |
-| Rule lookback | How far back a rule can look | Varies by tier |
-| Alert volume | Alerts per rule per day | Varies by tier |'''
+old = '''| Frequency | Use Case | Considerations |
+|-----------|----------|----------------|
+| Every 1 minute | Critical real-time detections | High resource usage |
+| Every 5 minutes | Most detection rules | Good balance |
+| Every 15 minutes | Less critical detections | Lower resource usage |
+| Every hour | Historical/daily detections | Lowest resource usage |
 
-new = '''| Limit | Description | Typical Value |
-|-------|-------------|---------------|
-| Concurrent rules | Rules running at once | Typically 50-100, varies by tier |
-| Rule run frequency | How often a rule runs | Minimum 5 minutes, varies by tier |
-| Rule lookback | How far back a rule can look | Typically up to 30 days |
-| Alert volume | Alerts per rule per day | Typically 10,000+, varies by tier |'''
+**Skepticism:** More frequent = faster detection but higher cost. Less frequent = cheaper but slower detection. Match frequency to the detection's urgency.'''
+
+new = '''| Frequency | Use Case | Considerations |
+|-----------|----------|----------------|
+| Every 5 minutes | Critical real-time detections | High resource usage |
+| Every 15 minutes | Most detection rules | Good balance |
+| Every 30 minutes | Less critical detections | Lower resource usage |
+| Every hour | Historical/daily detections | Lowest resource usage |
+
+**Skepticism:** Google SecOps does not support 1-minute rule frequency. Minimum scheduling interval is typically 5 minutes. More frequent = faster detection but higher cost. Less frequent = cheaper but slower detection. Match frequency to the detection's urgency.'''
 
 if old in content:
     content = content.replace(old, new)
     with open('/tmp/opencode/yara-l-Guide/YARA-L.md', 'w') as f:
         f.write(content)
-    print('Success!')
+    print('Chapter 27.2 fixed!')
 else:
     print('Not found!')
-    idx = content.find('| Concurrent rules | Rules running at once | Varies by tier |')
+    idx = content.find('| Frequency | Use Case | Considerations |')
     if idx >= 0:
         print(repr(content[idx:idx+300]))
